@@ -38,6 +38,26 @@ _LIVE_ACTIVITY_END = re.compile(r"(.+?)\s+(?:종료|끝|end)$", re.IGNORECASE)
 
 _LIVE_MEMBER_CHANGE = re.compile(r"(.+?)\s+(합류|이탈)$")
 
+_ROUND_TITLE = r"(?:제[ \t]*)?(\d+)[ \t]*(판|라운드|세트|경기|게임)"
+
+_LIVE_ROUND = re.compile(_ROUND_TITLE + r"(?=\s|\(|$)")
+
+_MEMO_HEADING = re.compile(
+    r"^([ \t]*)(#{1,6})[ \t]+(\d{1,3}:\d{2}(?::\d{2})?"
+    r"(?:[ \t]*[~–-][ \t]*\d{1,3}:\d{2}(?::\d{2})?)?[ \t]+)(.*)$"
+)
+
+_OPEN_TEAM_LIST = re.compile(
+    _ROUND_TITLE + r"[ \t]*\((?=[^():]*[,，])[^():]+[ \t]+(?:vs\.?|versus)[ \t]+[^():]+\)",
+    re.IGNORECASE,
+)
+
+_UNRESOLVED_NAMES = {"없음", "미확인", "불명", "unknown"}
+
+_BARE_WITH = re.compile(r"(?im)^(?P<title>[^\r\n]*?)(?<!\w)(?P<roster>w[./])(?P<names>[^()\r\n]+)$")
+
+_STANDALONE_ROSTER = re.compile(r"(?m)^[ \t]*\(((?:합방|참여|함께)[ \t]*[:：][^()\r\n]+)\)[ \t]*$")
+
 def _collected_documents(video, directory):
     """Read preserved v3/v4 private bodies without migrating collector caches.
 
@@ -185,7 +205,85 @@ def _apply_live_roster_changes(period, changes):
     if len(members) <= 32:
         yield dict(period, start_sec=start, members=list(members.values()))
 
-def project_live_collaboration_notes(context, video_no, duration_sec, *, host_name, vod_origin_ms):
+def _live_memo_for_parser(note):
+    """Make memo shorthand visible to the existing name and alias parser."""
+    def wrap_with(match):
+        names = re.split(r"[,，]", match["names"])
+        if any(not _NAME.fullmatch(name.strip()) or _key(name) in _UNRESOLVED_NAMES
+               for name in names):
+            return match[0]
+        return f'{match["title"]}({match["roster"]}{match["names"]})'
+
+    note = _LIVE_ROSTER_LABEL.sub(r"(합방: \1)", note)
+    note = _STANDALONE_ROSTER.sub(r"\1", note)
+    note = _BARE_WITH.sub(wrap_with, note)
+
+
+
+    rows, depth = [], None
+    for line in note.splitlines():
+        heading = _MEMO_HEADING.fullmatch(line)
+        if heading:
+            indent, marks, clock, title = heading.groups()
+            if len(marks) == depth and depth < 6 and _OPEN_TEAM_LIST.fullmatch(title.strip()):
+                line = f"{indent}{marks}# {clock}{title}"
+            elif len(marks) <= (depth or 6):
+                activity = _LIVE_ACTIVITY_START.fullmatch(title.strip())
+                depth = len(marks) if activity and activity[1].endswith("합방") else None
+        elif line.strip():
+            depth = None
+        rows.append(line)
+    return "\n".join(rows)
+
+def _saved_round_end(entry, saved_map, start, duration):
+    """Use a unique, sourced end event inside the corresponding saved chapter."""
+    from .timeline_comment_anchors import timecode_to_seconds
+
+    round_title = _LIVE_ROUND.match(entry["title"])
+    if not round_title or not isinstance(saved_map, dict):
+        return None
+
+    def same_round(title):
+        match = _LIVE_ROUND.match(title.strip()) if isinstance(title, str) else None
+        return match is not None and match.groups() == round_title.groups()
+
+    def seconds(value):
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,3}:[0-5][0-9](?::[0-5][0-9])?", value):
+            return -1
+        return timecode_to_seconds(value)
+
+    chapters, points = saved_map.get("d2"), saved_map.get("points")
+    if not isinstance(chapters, list) or not isinstance(points, list):
+        return None
+    matches = [
+        chapter for chapter in chapters if isinstance(chapter, dict) and isinstance(chapter.get("id"), str)
+        and same_round(chapter.get("title")) and abs(seconds(chapter.get("start")) - start) <= 1
+    ]
+    if len(matches) != 1:
+        return None
+    chapter, = matches
+
+
+    limit = min(seconds(chapter.get("end")), duration)
+    lookup = entry.get("participantCandidates") or {}
+    for end, basis in ((entry.get("resolvedEndSec"), entry.get("endBasis")),
+                       (lookup.get("contextEndSec"), lookup.get("contextEndBasis"))):
+        if isinstance(end, (int, float)) and basis not in {None, "unknown", "media_end"}:
+            limit = min(limit, end - entry["startSec"] + start)
+    ends = set()
+    for point in points:
+        if not isinstance(point, dict) or not isinstance(point.get("id"), str):
+            continue
+        title = point.get("title")
+        at = seconds(point.get("timestamp"))
+        if (same_round(title) and re.fullmatch(_ROUND_TITLE + r"\s+(?:종료|끝)", title.strip())
+                and point.get("evidence_refs") and point.get("d2_ref") == chapter["id"]
+                and start < at <= limit):
+            ends.add((at, point["id"]))
+    return next(iter(ends)) if len(ends) == 1 else None
+
+def project_live_collaboration_notes(context, video_no, duration_sec, *, host_name, vod_origin_ms,
+                                     saved_map=None):
     """Project the caller's verified, same-VOD ManagerCue snapshot after writing.
 
     Channel profile text can describe other broadcasts. Use only current active,
@@ -207,7 +305,7 @@ def project_live_collaboration_notes(context, video_no, duration_sec, *, host_na
     ))
     if not notes or len(notes) > 100 or sum(map(len, notes)) > 250000:
         return empty
-    documents = [{"raw": _LIVE_ROSTER_LABEL.sub(r"(합방: \1)", note), "manager_context": True} for note in notes]
+    documents = [{"raw": _live_memo_for_parser(note), "manager_context": True} for note in notes]
     try:
         parsed = parse_editor_documents(documents, video_no=video)
     except EditorCommentParserError:
@@ -228,22 +326,32 @@ def project_live_collaboration_notes(context, video_no, duration_sec, *, host_na
                              if any(d["code"] == "explicit_overlap" for d in doc["diagnostics"])}
     intervals_by_entry = {}
     for index, entry in enumerate(parsed["entries"], 1):
-        roster = entry.get("participants") or entry.get("participantCandidates")
+        roster = (entry.get("effectiveParticipants") if entry.get("participants")
+                  else entry.get("participantCandidates"))
         if (not roster or entry["documentId"] in overlapping_documents
-                or entry["geometry"] != "interval" or entry["startSec"] is None):
+                or entry["geometry"] != "interval" or entry["startSec"] is None
+                or any(person.get("conflict") for person in roster.get("identities", []))):
             continue
+        start = round(entry["startSec"] + offset_sec, 3)
         end = entry.get("explicitEndSec")
         if end is None and entry.get("participants"):
             end = _live_activity_end(entry, parsed["entries"])
+        refs = [source_refs[entry["documentId"]]]
         if end is None:
-            continue
+            saved_end = _saved_round_end(entry, saved_map, start, duration_sec)
+            if saved_end is None:
+                continue
+            end_sec, point_id = saved_end
+            digest = hashlib.sha256(point_id.encode("utf-8")).hexdigest()[:32]
+            refs.append("summary-point-" + digest)
+        else:
+            end_sec = round(end + offset_sec, 3)
         names = list(dict((_key(name), name) for name in roster.get("names", []) if _key(name) != _key(host_name)).values())
-        if not names and roster.get("mode") != "none":
+        if (not names and roster.get("mode") != "none"
+                or any(_key(name) in _UNRESOLVED_NAMES for name in names)):
             continue
-        item = dict(id=f"live-note-{index}", start_sec=round(entry["startSec"] + offset_sec, 3),
-                    end_sec=round(end + offset_sec, 3), members=names,
-                    source_kind="source_evidence", support_status="provisional",
-                    evidence_refs=[source_refs[entry["documentId"]]])
+        item = dict(id=f"live-note-{index}", start_sec=start, end_sec=end_sec, members=names,
+                    source_kind="source_evidence", support_status="provisional", evidence_refs=refs)
         try:
             validate_collaboration_periods([item], duration_sec)
         except ValueError:

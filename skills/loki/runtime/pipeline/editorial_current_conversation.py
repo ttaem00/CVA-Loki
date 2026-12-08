@@ -120,7 +120,7 @@ def _code_hashes(prompt_path=None):
     navigation = Path(__file__).with_name('editorial_multimodal_navigation.py')
     if navigation.is_file():
         files.append(navigation)
-    files.extend(path for name in ('service.py', 'vector_clusters.py', 'pageindex_tree.py', 'cluster_navigation.py')
+    files.extend(path for name in ('service.py', 'prior_summaries.py', 'vector_clusters.py', 'pageindex_tree.py', 'cluster_navigation.py')
                  if (path := Path(__file__).with_name('evidence_world') / name).is_file())
     return {str(p): file_hash(p) for p in files}
 
@@ -189,6 +189,8 @@ def _service(root, prepared):
         service.configure_cluster_reader(features['cluster_reader'],defer_details=True)
     if prepared.get('summary_hints'):
         service.configure_summary_hints(**{k:v for k,v in prepared['summary_hints'].items() if k != 'profile'})
+    if prepared.get('prior_summaries'):
+        service.configure_prior_summaries(prepared['prior_summaries'])
     return service
 
 def _orientation_binding(value, path, source, source_dir):
@@ -228,7 +230,7 @@ def prepare(spec):
     required = {"vod_info", "work_root", "source_work_dir", "srt_path", "base_path", "job_id",
                 "code_version", "author"}
     if (not isinstance(spec, dict) or not required <= set(spec)
-            or set(spec) - required - {"summary_pipeline_version", "packet_path", "orientation_paths", "hierarchy", "navigation_path", "media_path", "multimodal_runtime", "summary_hints", "source_output_dir", "source_data_dir", "retrieval", "read_page_policy", "search_mode", "authoring_minutes", "signal_priority_profile", "source_snapshot", "author_prompt_profile", "feature_profile", "read_index_root", "execution_mode"}):
+            or set(spec) - required - {"summary_pipeline_version", "packet_path", "orientation_paths", "hierarchy", "navigation_path", "media_path", "multimodal_runtime", "summary_hints", "prior_summaries", "source_output_dir", "source_data_dir", "retrieval", "read_page_policy", "search_mode", "authoring_minutes", "signal_priority_profile", "source_snapshot", "author_prompt_profile", "feature_profile", "read_index_root", "execution_mode"}):
         raise ValueError("current_conversation_prepare_spec_shape")
     spec_sha256 = digest(spec)
     from .editorial_current_sources import EXECUTION_MODES, MODE_DEFAULT_AUTHORING_MINUTES
@@ -344,6 +346,25 @@ def prepare(spec):
                         or str(error) != 'loom_hints_node_unavailable'):
                     raise
                 summary_hints = None
+        from .evidence_world.prior_summaries import build_prior_summary_catalog, validate_catalog
+        requested_prior = spec.get('prior_summaries')
+        if requested_prior is False:
+            prior_summaries_catalog = None
+        elif requested_prior is not None:
+            prior_summaries_catalog = validate_catalog(deepcopy(requested_prior), current_video_no=video)
+        else:
+            prior_roots = [r for r in (spec.get('source_output_dir'), work.parent / 'output', work) if r]
+            prior_summaries_catalog = build_prior_summary_catalog(
+                current_video_no=video,
+                channel_id=vod.channel_id,
+                channel_name=vod.channel_name,
+                source_platform=vod.source_platform,
+                current_start_ms=vod.broadcast_start_at or vod.publish_date,
+                current_date=vod.publish_date,
+                search_roots=prior_roots,
+            )
+        if prior_summaries_catalog is not None:
+            service.configure_prior_summaries(prior_summaries_catalog)
         assets = [dict(family=a.family, path=a.source_locator["path"], sha256=a.bytes_sha256)
                   for a in service.assets.values() if a.bytes_sha256 is not None]
         assets.append(dict(family="metadata", path=str(root / "source-identity.json"),
@@ -397,7 +418,7 @@ def prepare(spec):
                 packet = dict(chat_rows=material.get("chat") or [],
                     support_proposals=material.get("discovery_signals") or [],
                     navigation_source_reads=material.get("navigation_context"))
-                for field in ('supplemental_sources', 'live_manager_context', 'live_manager_context_clock', 'elio_story_context'):
+                for field in ('supplemental_sources', 'live_manager_context', 'live_manager_context_clock', 'elio_story_context', 'content_context'):
                     if field in material:
                         packet[field] = deepcopy(material[field])
             packet = deepcopy(packet)
@@ -410,6 +431,10 @@ def prepare(spec):
                 packet['elio_story_context'] = deepcopy(bundle['packet']['elio_story_context'])
             else:
                 packet.pop('elio_story_context', None)
+            if 'content_context' in bundle['packet']:
+                packet['content_context'] = deepcopy(bundle['packet']['content_context'])
+            else:
+                packet.pop('content_context', None)
 
             for field in ("_media_frames", "_delivered_media_frames"):
                 packet.pop(field, None)
@@ -442,6 +467,14 @@ def prepare(spec):
         navigation_reads = packet.get('navigation_source_reads') or {}
         if 'signal_orientation' in navigation_reads:
             navigation_reads['signal_orientation'] = defer_chat_wording(navigation_reads['signal_orientation'])
+        if prior_summaries_catalog is not None:
+            from .evidence_world.prior_summaries import attach_affinity_terms
+            prior_summaries_catalog = attach_affinity_terms(
+                prior_summaries_catalog,
+                content_context=packet.get('content_context'),
+                current_title=vod.title,
+            )
+            service.configure_prior_summaries(prior_summaries_catalog)
         view, source_evidence = full_source_context(source=source, packet=packet)
         prompt_root = Path(__file__).resolve().parents[1]
         prompt_path = prompt_root / prompt_asset.relative_path
@@ -567,7 +600,11 @@ def prepare(spec):
                 "originals remain; call continuation --read-id <returned read_id> with this job root and "
                 "expected revision, then execute its next_original_action unchanged. It preserves the "
                 "same read selector, families, question, page budget and cursor. Do not assemble a cursor-only action. "
-                "A page boundary never establishes meaning completeness."),
+                "A page boundary never establishes meaning completeness."
+                + (" Optional prior-broadcast lookup is available via action='search_prior_summaries' "
+                   "with args={question_id:'q_prior_1',query:'<term>',limit:3} (max 2 distinct queries/job; "
+                   "citable_as_current_evidence=false; never cite prior_ref in evidence_refs or treat prior events as happening in this VOD)."
+                   if prior_summaries_catalog is not None else "")),
             working_draft_contract=dict(command='draft', fields_argument='--fields',
                 fields_optional=True, field_names=sorted(RESPONSE_FIELDS | OPTIONAL_RESPONSE_FIELDS),
                 provisional=True, original_evidence=False,
@@ -621,6 +658,7 @@ def prepare(spec):
             source_bundle=bundle, retrieval=deepcopy(retrieval), read_page_policy=read_page_policy,
             search_mode=search_mode,
             **(dict(summary_hints=summary_hints) if summary_hints else {}),
+            **(dict(prior_summaries=prior_summaries_catalog) if prior_summaries_catalog else {}),
             hierarchy=hierarchy, multimodal_navigation=navigation, media_source=media,
             **(dict(feature_profile=feature_profile, navigation_features=features) if features else {}),
             **(dict(multimodal_runtime=multimodal_runtime) if multimodal_runtime is not None else {}),
@@ -1254,6 +1292,16 @@ def submit(job_root, response_path, *, expected_revision, validate_only=False):
                 delivered_pages=[dict(url=p['url'], page_sha256=p.get('page_sha256'), story=p.get('story'), fragment=p.get('fragment'))
                     for p in elio.get('pages', []) if p['status'] == 'available'],
                 unavailable_pages=[dict(url=p['url'], reason=p['reason']) for p in elio.get('pages', []) if p['status'] != 'available']),
+            **({'content_context': dict(
+                projection_sha256=prepared['packet']['content_context']['projection_sha256'],
+                card_ids=[c['card_id'] for c in prepared['packet']['content_context']['cards']],
+                canonical_names=[c['canonical_name'] for c in prepared['packet']['content_context']['cards']],
+            )} if prepared['packet'].get('content_context') is not None else {}),
+            **({'prior_summaries': dict(
+                catalog_sha256=prepared['prior_summaries']['catalog_sha256'],
+                entry_count=len(prepared['prior_summaries']['entries']),
+                video_nos=[entry['video_no'] for entry in prepared['prior_summaries']['entries']],
+            )} if prepared.get('prior_summaries') is not None else {}),
             multimodal=dict(navigation_receipts=len(result['navigation_receipts']), navigation_pages=len(navigation_pages),
                 original_reread_required=True, whole_broadcast=False, pixels_delivered=False, audio_listened=False),
             policy='Input delivery and source-bound navigation only; semantic adoption requires original comparison and author judgment.')

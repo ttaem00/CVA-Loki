@@ -10,6 +10,8 @@ from dataclasses import asdict
 
 import json
 
+import os
+
 from .evidence_world.contracts import file_hash, native_path
 
 NAVIGATION_PROFILE = 'source_bound_navigation_v1'
@@ -567,18 +569,73 @@ def prepare_sources(*, service, source_dir, vod, base_path, chunks, comment_sour
     packet = dict(chat_rows=chat_rows, chat_source_revision=service.world_revision,
                   support_proposals=signals, supplemental_sources=supplemental,
                   navigation_source_reads=navigation)
-    from .editorial_supplemental_sources import build_elio_context
+    from .editorial_supplemental_sources import (
+        build_content_context,
+        build_elio_context,
+        project_public_content_cards_used,
+    )
+    from .live_editorial_source import extract_live_manager_context_texts, manager_context_path
+
     elio = build_elio_context(supplemental, vod_title=vod.title)
     if elio is not None:
         packet['elio_story_context'] = elio
         frozen.extend(elio['assets'])
+    live_memo_texts: list[str] = []
+    stt_path_raw = (assets['stt'].source_locator or {}).get('path')
+    if stt_path_raw:
+        ctx_path = manager_context_path(native_path(stt_path_raw))
+        if ctx_path.is_file() and not ctx_path.is_symlink():
+            try:
+                live_memo_texts = extract_live_manager_context_texts(
+                    json.loads(ctx_path.read_text(encoding='utf-8-sig'))
+                )
+            except (OSError, ValueError, UnicodeError):
+                live_memo_texts = []
+    pinned_card_ids: list[str] = []
+    memo_ingest_inputs = [
+        supplemental.get('manager_context') or '',
+        *live_memo_texts,
+    ]
+    if any(memo_ingest_inputs) and not os.environ.get('LOKI_WORKSPACE'):
+        from .config import runtime_data_root
+        from .content_info_ingest import auto_ingest_memo_references
+        auto_res = auto_ingest_memo_references(
+            memo_ingest_inputs,
+            data_root=runtime_data_root(),
+            channel_id=getattr(vod, 'channel_id', '') or '',
+            channel_name=getattr(vod, 'channel_name', '') or '',
+        )
+        pinned_card_ids = list(auto_res.get('pinned_card_ids') or [])
+    chunk_texts = [
+        str(c.get('text') or '') if isinstance(c, dict) else str(getattr(c, 'text', '') or '')
+        for c in (chunks or [])
+    ]
+    chat_sample = [str(r.get('msg') or '') for r in chats[:500] if isinstance(r, dict)]
+    content_ctx = build_content_context(
+        supplemental,
+        vod_title=vod.title,
+        broadcast_date=getattr(vod, 'publish_date', '') or '',
+        manager_texts=live_memo_texts,
+        transcript_texts=[*chunk_texts, *chat_sample],
+        pinned_card_ids=pinned_card_ids,
+        work_dir=source_dir,
+    )
+    if content_ctx is not None:
+        packet['content_context'] = content_ctx
+        store_cards = [row for row in content_ctx['cards'] if row.get('source_kind') == 'content_info_store']
+        if store_cards:
+            from .config import runtime_data_root
+            from .content_info import ContentInfoStore
+            ContentInfoStore(runtime_data_root() / 'content_info').record_usage(store_cards, video_no=video)
     report = dict(chats=chats, signal_highlights=signals,
                   user_clips=asdict(clips) if clips is not None else None,
                   audio_reaction_metadata=audio,
                   timeline_comment_context=supplemental['timeline_comment_context'],
                   timed_evidence_manifest=build_timed_evidence_manifest(vod_info=vod,
                       chunks=chunks, srt_path=assets['stt'].source_locator['path'],
-                      work_dir=source_dir))
+                      work_dir=source_dir),
+                  **({'content_cards_used': project_public_content_cards_used(content_ctx)}
+                     if content_ctx is not None else {}))
     report['summary_local_vector_index'] = build_summary_local_vector_index(
         chunks=chunks, timed_evidence_manifest=report['timed_evidence_manifest'])
 

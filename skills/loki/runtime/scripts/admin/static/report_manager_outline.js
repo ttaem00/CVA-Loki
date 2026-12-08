@@ -1814,6 +1814,7 @@
           video_no: context.videoNo || base.split(':', 2)[1],
           base: context.base || base,
           manager_markdown: mdEditor.value,
+          ...(context.normalReport ? {ct_disabled: !ctEnabledCheckbox.checked} : {}),
           outline,
           editorial_review_packet: packet,
           expected_edit_revision: context.editRevision || '',
@@ -1824,6 +1825,7 @@
         committed = validReportSaveAck(data, attempt);
         if (!committed) throw new Error('save_revision_ack_missing');
         reportLastConfirmed = data;
+        if (context.normalReport && typeof data.md === 'string') normalReportMarkdown = data.md;
         renderManagerOutline(data);
         if (typeof data.manager_markdown === 'string') {
           mdEditor.value = data.manager_markdown;

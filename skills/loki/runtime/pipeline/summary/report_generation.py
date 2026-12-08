@@ -393,9 +393,9 @@ def _commit_generated_report_artifacts(
         authority_revision_id=authority_revision_id,
         assert_current=assert_unretained_source,
     )
-    from ..collaboration_stage import VERSION as collaboration_version, finish_report_collaboration
+    from ..collaboration_stage import finish_report_collaboration, supports_collaboration_stage
 
-    if (metadata.get("summary_pipeline") or {}).get("actual_version") == collaboration_version:
+    if supports_collaboration_stage((metadata.get("summary_pipeline") or {}).get("actual_version")):
         finish_report_collaboration(md_path, html_path, meta_path,
             generation_id=generation_id, live_evidence=collaboration_evidence)
     logger.info(
@@ -545,6 +545,7 @@ def generate_reports(
     announce_proposal_source: bool = True,
     collaboration_evidence: Callable[[], tuple[dict | None, int | None]] | None = None,
     live_report_owner: dict[str, str] | None = None,
+    content_cards_used: Optional[list[dict]] = None,
 ) -> tuple[str, str, str]:
     """Markdown + HTML + metadata JSON 저장"""
     os.makedirs(output_dir, exist_ok=True)
@@ -983,6 +984,8 @@ def generate_reports(
     }
     if live_report_owner is not None:
         metadata["live_report_owner"] = live_report_owner
+    if isinstance(content_cards_used, list) and content_cards_used:
+        metadata["content_cards_used"] = copy.deepcopy(content_cards_used)
     if safe_timeline_comment_context.get("anchors"):
 
 

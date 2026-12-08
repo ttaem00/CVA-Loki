@@ -1,5 +1,12 @@
 # 변경 기록
 
+## 3.0.9.3
+
+- **제로터치 콘텐츠 정보 카드 (`content_cards.json` · Chrome CDP 격리 읽기)**: 나무위키·공식 가이드 공개 링크를 방송 메모/컨텍스트에 붙여넣기만 하면 직접 HTTP 시도 후 필요 시 쿠키·저장소가 분리된 로컬 Chrome 임시 컨텍스트로 공개 본문 텍스트만 자동 추출하고(CAPTCHA/Turnstile 감지 시 즉시 중단), 개인정보·인젝션 문구를 제거한 뒤 자동 분류·승인(`content_cards.json`, 24시간 TTL 재사용)하여 작성자 입력 `content_context`와 보고서 `content_cards_used`에 연결합니다.
+- **CVA-Dayline 양방향 0-LLM 연동 (`content_cards.json` ↔ `content_cards.export.json`)**: `context_pack_prepare.py`가 작업공간 공용 `content_cards.json`과 Dayline의 `content_cards.export.json`을 읽고 기록해, 첫 방송 Day 1부터 스트리머 서버/대회/합방 분류가 LLM 추가 호출 없이 자동 연결됩니다.
+- **조건부 이전 요약 회고 (`search_prior_summaries`)**: 스트리머 서버·시리즈 맥락이나 이어지는 회차일 때만 시각/현재 인용 자격을 제거한 이전 요약을 최대 2회 배경 확인용으로 제공합니다.
+- 새 작업의 `latest`는 `3.0.9.3`(`loki_3_0_9_3`)을 선택하며, 기존 `3.0.9.2` 이하 작업의 구체 버전·원자료·응답·예산·공개 태그는 그대로 유지합니다.
+
 ## 3.0.9.2
 
 - 자동 작성은 후속 조회 여유까지 기존 요청 예산에 들어가는 방송의 전체 자막을 첫 요청에 포함합니다. 긴 방송은 시간대별로 이어지는 짧은 원문을 먼저 받고, Evidence World에서 원하는 구간이나 원문 순서를 계속 열 수 있습니다. 첫 조회부터 반응의 원인과 대사의 응수·결과를 함께 살핍니다.

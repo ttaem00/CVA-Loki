@@ -13,7 +13,7 @@ from .contracts import EvidenceError, digest
 
 from .index import atomic_json, build_lock
 
-ACTIONS = {"browse_evidence", "browse_chat", "search_evidence", "read_evidence"}
+ACTIONS = {"browse_evidence", "browse_chat", "search_evidence", "read_evidence", "search_prior_summaries"}
 
 def _projection_contract(envelope):
     """Derived replay also binds its producer; original read memory stays valid."""
@@ -49,6 +49,11 @@ def act(service, envelope):
         result = service.dispatch(envelope)
         atomic_json(service.run_root/'context-actions'/(digest([envelope,result])+'.json'),
             dict(action=envelope,result=result,result_sha256=digest(result)))
+        return result
+    if envelope["action"] == "search_prior_summaries":
+        result = service.dispatch(envelope)
+        atomic_json(service.run_root / "context-actions" / (digest([envelope, result]) + ".json"),
+            dict(action=envelope, result=result, result_sha256=digest(result)))
         return result
     hierarchy = (getattr(service, "hierarchy", None) or {}).get("projection_hash")
     projection=_projection_contract(envelope)

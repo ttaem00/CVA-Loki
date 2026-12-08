@@ -19,9 +19,14 @@ from .collaboration_candidates import (
     merge_period_roster_candidates, project_live_collaboration_notes, public_collaboration_candidates,
 )
 
-VERSION = "loki_3_0_9_2"
+VERSION = "loki_3_0_9_3"
+
+SUPPORTED_VERSIONS = frozenset({"loki_3_0_9_2", VERSION})
 
 _SCHEMA = "loki.collaboration-stage.v1"
+
+def supports_collaboration_stage(version: object) -> bool:
+    return isinstance(version, str) and version in SUPPORTED_VERSIONS
 
 _LIMIT = 2 * 1024 * 1024
 
@@ -52,6 +57,16 @@ def _retained_periods(metadata):
     packet = metadata.get("editorial_review_packet") or {}
     return packet.get("collaboration_periods", metadata.get("collaboration_periods"))
 
+def _saved_map(metadata):
+    return (metadata.get("editorial_review_packet") or {}).get("broadcast_map")
+
+def _saved_map_digest(metadata):
+    value = json.dumps(_saved_map(metadata), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+def _uses_saved_map(period):
+    return any(ref.startswith("summary-point-") for ref in period["evidence_refs"])
+
 def _compact_new_periods(periods, duration):
     """Adjacent identical activity rosters need one range across child chapters."""
     validate_collaboration_periods(periods, duration)
@@ -62,6 +77,7 @@ def _compact_new_periods(periods, duration):
         if (prior is not None and row["start_sec"] == prior["end_sec"]
                 and row["source_kind"] == prior["source_kind"]
                 and row["support_status"] == prior["support_status"]
+                and _uses_saved_map(row) == _uses_saved_map(prior)
                 and set(row["members"]) == set(prior["members"]) and not row.get("member_vods")
                 and not prior.get("member_vods")):
             refs = sorted(set(prior["evidence_refs"]) | set(row["evidence_refs"]))
@@ -81,6 +97,7 @@ def _projection(metadata, live_evidence):
             projected = project_live_collaboration_notes(
                 context, str(metadata["video_no"]), duration,
                 host_name=metadata.get("channel") or "", vod_origin_ms=origin_ms,
+                saved_map=_saved_map(metadata),
             )
     added = _compact_new_periods(projected["periods"], duration)
     periods = merge_authored_collaboration_periods(retained, added, duration)["periods"]
@@ -91,7 +108,7 @@ def _projection(metadata, live_evidence):
 
 def read_report_collaboration(metadata_path, metadata):
     """Read only the result belonging to the caller's validated report family."""
-    if not metadata_path or (metadata.get("summary_pipeline") or {}).get("actual_version") != VERSION:
+    if not metadata_path or (metadata.get("summary_pipeline") or {}).get("actual_version") not in SUPPORTED_VERSIONS:
         return None
     try:
         path = _path(metadata_path)
@@ -115,9 +132,10 @@ def read_report_collaboration(metadata_path, metadata):
             proof = _source_proof(metadata)
             if not proof or state.get("source_proof") != proof or recorded["video_no"] != binding["video_no"]:
                 return None
-            periods = merge_authored_collaboration_periods(
-                _retained_periods(metadata), state["derived_periods"], duration,
-            )["periods"]
+            derived = state["derived_periods"]
+            if state.get("saved_map_sha256") != _saved_map_digest(metadata):
+                derived = [row for row in derived if not _uses_saved_map(row)]
+            periods = merge_authored_collaboration_periods(_retained_periods(metadata), derived, duration)["periods"]
             candidates = merge_period_roster_candidates(
                 [*(metadata.get("collaboration_candidates") or []), *candidates], periods,
             )
@@ -135,7 +153,7 @@ def finish_report_collaboration(markdown_path, html_path, metadata_path, *, gene
         family = validate_report_artifact_family(markdown_path, html_path, metadata_path)
         metadata = family["metadata"]
         if (family["generation_id"] != generation_id
-                or (metadata.get("summary_pipeline") or {}).get("actual_version") != VERSION):
+                or (metadata.get("summary_pipeline") or {}).get("actual_version") not in SUPPORTED_VERSIONS):
             return
         progress = metadata.get("manager_outline_review_progress")
         if isinstance(progress, dict):
@@ -150,7 +168,10 @@ def finish_report_collaboration(markdown_path, html_path, metadata_path, *, gene
             current = json.loads(metadata_path.read_text(encoding="utf-8"))
             if _binding(current) != _binding(metadata) or read_report_collaboration(metadata_path, current) is not None:
                 return
-            atomic_json(_path(metadata_path), dict(schema_version=_SCHEMA, report=_binding(metadata),
-                periods=periods, candidates=candidates, derived_periods=derived, source_proof=_source_proof(metadata)))
+            state = dict(schema_version=_SCHEMA, report=_binding(metadata), periods=periods,
+                         candidates=candidates, derived_periods=derived, source_proof=_source_proof(metadata))
+            if any(_uses_saved_map(row) for row in derived):
+                state["saved_map_sha256"] = _saved_map_digest(metadata)
+            atomic_json(_path(metadata_path), state)
     except Exception as error:
         _LOG.warning("Loki collaboration record unavailable (%s)", type(error).__name__)
