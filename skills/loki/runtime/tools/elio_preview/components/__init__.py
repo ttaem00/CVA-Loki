@@ -14,15 +14,9 @@ def _component_root() -> Path:
     return Path(__file__).parent
 
 def bundled_styles(base_style: str) -> str:
-    from .reader_theme import no_script_styles
-
     parts = [base_style.rstrip()]
     for name in STYLE_COMPONENT_NAMES:
         css = (_component_root() / f"{name}.css").read_text(encoding="utf-8").rstrip()
-        if name == "reader_theme":
-
-
-            parts.append(no_script_styles(css))
         parts.append(css)
     return "\n\n".join(parts) + "\n"
 

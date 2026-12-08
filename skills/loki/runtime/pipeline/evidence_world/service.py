@@ -118,6 +118,10 @@ class EvidenceWorldService:
         configure(self, generation_root=generation_root, node_executable=node_executable,
                   cold_archive_root=cold_archive_root, finalized_vod=finalized_vod)
 
+    def configure_prior_summaries(self, catalog):
+        from .prior_summaries import configure
+        configure(self, catalog)
+
     def retrieval_contract(self):
         return dict(modes=["exact", "lexical", *(["hybrid_branch_v1", "hybrid_dbsf_v1"] if self.dense_backend else [])],
             **(dict(text_default_mode=self.search_mode,
@@ -128,6 +132,16 @@ class EvidenceWorldService:
                 clock_domain='utc_epoch_ms',vod_seek_verified=False,
                 guidance="browse_evidence view:hints returns one producer page: its index rows may be empty while ready_index lists ready five-minute summaries; open an item through its next_action (report_id, report_revision) for the detail and originals. online_status stale/context_ttl_expired describes the historical background snapshot, not the hints.")}
                 if getattr(self,'summary_hints_config',None) else {}),
+            **({"prior_summaries": dict(
+                profile="frozen_prior_summaries_v1",
+                action="search_prior_summaries",
+                available_reports=len(self.prior_summaries_config["entries"]),
+                max_calls=2,
+                max_hits=3,
+                max_excerpt_chars=400,
+                citable_as_current_evidence=False,
+                guidance="Optional background lookup over frozen prior broadcast summaries: action='search_prior_summaries', args={'query':'<keywords>','limit':3}. Call ONLY when this VOD references an earlier broadcast or continuing server/series arc. Timestamps and citation IDs are stripped; never cite prior_ref in evidence_refs or treat prior events as occurring in this VOD.",
+            )} if getattr(self, "prior_summaries_config", None) else {}),
             **({"hierarchy": {"profile": self.hierarchy["profile"],
                 "projection_hash": self.hierarchy["projection_hash"], "provider_calls": 0,
                 "derived": True, "raw_read": False}} if getattr(self, "hierarchy", None) else {}),
@@ -637,6 +651,9 @@ class EvidenceWorldService:
             if name == "browse_chat":
                 from .chat_view import browse_chat
                 return browse_chat(self, question_id=question_id, **args)
+            if name == "search_prior_summaries":
+                from .prior_summaries import search_prior_summaries
+                return search_prior_summaries(self, question_id=question_id, **args)
             if name == "resolve_evidence_question":
                 return dict(status="complete", question=self.state.resolve(question_id=question_id, **args))
             raise EvidenceError("unsupported_action")

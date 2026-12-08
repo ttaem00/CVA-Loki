@@ -198,7 +198,7 @@ def _public_image(src: str, images: dict[str, bytes]) -> str:
     return path
 
 def entry_html() -> str:
-    """One identical HTML entry for every VOD, including immutable URLs."""
+    """Load the common reader with the server's runtime and theme."""
     original_bytes = (SOURCE / "index.html").read_bytes()
     identity = json.loads((SOURCE.parent / "provenance.json").read_text(encoding="utf-8"))["files"]["index.html"]
     if hashlib.sha256(original_bytes).hexdigest() != identity["sha256"]:

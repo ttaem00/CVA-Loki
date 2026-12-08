@@ -8,9 +8,13 @@ import hashlib
 
 import json
 
+import os
+
+from pathlib import Path
+
 import re
 
-from typing import Mapping
+from typing import Iterable, Mapping
 
 from .evidence_world.contracts import native_path
 
@@ -430,4 +434,311 @@ def validate_supplemental_context(value, *, video_no=None):
     body = {key: val for key, val in value.items() if key != "projection_sha256"}
     if value["policy"] != POLICY or _digest(body) != value["projection_sha256"]:
         raise ValueError("supplemental_context_projection_changed")
+    return deepcopy(value)
+
+CONTENT_CONTEXT_SCHEMA = "editorial.content-context.v1"
+
+MAX_CONTENT_CARDS = 2
+
+MAX_CARD_RENDER_CHARS = 1500
+
+_REAL_NAME_TOKEN_RE = re.compile(r"(?:본명|실명|주민등록|생년월일)\s*[:：]")
+
+def _sanitize_public_text(text: str) -> str:
+    cleaned = _REAL_NAME_TOKEN_RE.sub("", str(text or "")).strip()
+    return cleaned
+
+def _format_card_projection(
+    card_payload: dict,
+    *,
+    card_id: str,
+    matched_term: str,
+    reason: str,
+    source_kind: str,
+) -> dict:
+    from .content_info import build_ai_preview, derive_display_name
+
+    sanitized_payload = {
+        k: v for k, v in card_payload.items() if k != "manager_note"
+    }
+    rendered = _sanitize_public_text(build_ai_preview(sanitized_payload))
+    if len(rendered) > MAX_CARD_RENDER_CHARS:
+        rendered = rendered[: MAX_CARD_RENDER_CHARS - 1].rstrip(" ,.;:") + "…"
+    public_sources = list(sanitized_payload.get("public_sources") or [])[:5]
+    source_url = next((str(row.get("url") or "").strip() for row in public_sources if isinstance(row, dict) and row.get("url")), "")
+    canonical_name = str(sanitized_payload.get("canonical_name") or "")
+    aliases = list(sanitized_payload.get("aliases") or [])[:12]
+    return {
+        "card_id": str(card_id),
+        "source_kind": source_kind,
+        "canonical_name": canonical_name,
+        "display_name": str(sanitized_payload.get("display_name") or derive_display_name(canonical_name, aliases)),
+        "aliases": aliases,
+        "content_type": str(sanitized_payload.get("content_type") or ""),
+        "activity_kind": str(sanitized_payload.get("activity_kind") or ""),
+        "activity_id": str(sanitized_payload.get("activity_id") or ""),
+        "source_url": source_url,
+        "matched_term": str(matched_term),
+        "reason": str(reason),
+        "active_from": str(sanitized_payload.get("active_from") or ""),
+        "active_until": str(sanitized_payload.get("active_until") or ""),
+        "repeat_units": list(sanitized_payload.get("repeat_units") or [])[:8],
+        "common_terms": list(sanitized_payload.get("common_terms") or [])[:16],
+        "participants": list(sanitized_payload.get("participants") or [])[:20],
+        "public_sources": public_sources,
+        "verified_at": str(sanitized_payload.get("verified_at") or ""),
+        "rendered_summary": rendered,
+    }
+
+def project_public_content_cards_used(
+    content_context: dict | None = None,
+    content_cards: Iterable[Any] = (),
+) -> list[dict]:
+    """Project strictly public card metadata for report *_metadata.json / Dayline bridging."""
+    raw_cards: list[dict] = []
+    if isinstance(content_context, dict) and isinstance(content_context.get("cards"), list):
+        raw_cards.extend(c for c in content_context["cards"] if isinstance(c, dict))
+    for c in content_cards or ():
+        if isinstance(c, dict):
+            raw_cards.append(c)
+    out: list[dict] = []
+    seen: set[str] = set()
+    for card in raw_cards:
+        canonical = str(card.get("canonical_name") or "").strip()
+        if not canonical:
+            continue
+        card_id = str(card.get("card_id") or card.get("id") or "").strip()
+        dedup = card_id or canonical
+        if dedup in seen:
+            continue
+        seen.add(dedup)
+        public_sources = list(card.get("public_sources") or [])[:5]
+        source_url = str(card.get("source_url") or "").strip() or next(
+            (str(s.get("url") or "").strip() for s in public_sources if isinstance(s, dict) and s.get("url")),
+            "",
+        )
+        out.append({
+            "card_id": card_id,
+            "activity_id": str(card.get("activity_id") or "").strip(),
+            "activity_kind": str(card.get("activity_kind") or "").strip(),
+            "canonical_name": canonical,
+            "display_name": str(card.get("display_name") or canonical).strip(),
+            "aliases": list(card.get("aliases") or [])[:12],
+            "content_type": str(card.get("content_type") or card.get("type") or "").strip(),
+            "active_from": str(card.get("active_from") or "").strip(),
+            "active_until": str(card.get("active_until") or "").strip(),
+            "source_url": source_url,
+        })
+    return out
+
+def _date_in_range(broadcast_date: str, active_from: str, active_until: str) -> bool:
+    if not broadcast_date or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", broadcast_date):
+        return True
+    if active_from and broadcast_date < active_from:
+        return False
+    if active_until and broadcast_date > active_until:
+        return False
+    return True
+
+def _load_content_pack_matches(
+    work_dir: str | Path | None,
+    *,
+    corpus: str,
+    repeated_corpus: str = "",
+    pinned_card_ids: Iterable[str] = (),
+    min_repeated_mentions: int = 3,
+    broadcast_date: str,
+) -> list[dict]:
+    from .content_info import contains_exact_term, find_repeated_term_match, normalize_content_payload
+
+    candidate_files: list[tuple[Path, str]] = []
+    if work_dir:
+        base_work = native_path(work_dir)
+        candidate_files.append((base_work / "content_pack.json", "content_pack"))
+        loki_ws = str(os.environ.get("LOKI_WORKSPACE") or "").strip()
+        ws_root = native_path(loki_ws) if loki_ws else base_work.parent.parent
+        if ws_root and ws_root != base_work:
+            candidate_files.append((ws_root / "content_cards.json", "workspace_content_cards"))
+    elif os.environ.get("LOKI_WORKSPACE"):
+        candidate_files.append((native_path(os.environ["LOKI_WORKSPACE"]) / "content_cards.json", "workspace_content_cards"))
+
+    pinned_set = {str(cid or "").strip() for cid in (pinned_card_ids or ()) if str(cid or "").strip()}
+    matched_cards: list[dict] = []
+    seen_names: set[str] = set()
+    for pack_path, source_kind in candidate_files:
+        if not pack_path.is_file() or pack_path.is_symlink():
+            continue
+        try:
+            raw = json.loads(pack_path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError, UnicodeError):
+            continue
+        if not isinstance(raw, dict):
+            continue
+        force_attach = bool(raw.get("force_attach"))
+        raw_cards = raw.get("cards") if isinstance(raw.get("cards"), list) else ([raw] if raw.get("canonical_name") else [])
+        for idx, entry in enumerate(raw_cards):
+            if not isinstance(entry, dict):
+                continue
+            if str(entry.get("status") or "approved") == "disabled":
+                continue
+            payload_src = entry.get("approved") if isinstance(entry.get("approved"), dict) else entry
+            card_id = str(entry.get("card_id") or entry.get("id") or f"pack-{idx + 1}")
+            card_force = bool(entry.get("force_attach", force_attach)) or (card_id in pinned_set)
+            try:
+                normalized = normalize_content_payload({
+                    k: v for k, v in payload_src.items()
+                    if k not in {"schema_version", "force_attach", "cards", "generated_at", "status"}
+                })
+            except ValueError:
+                continue
+            key_norm = normalized["canonical_name"].casefold()
+            if key_norm in seen_names:
+                continue
+            if not card_force and not _date_in_range(broadcast_date, normalized.get("active_from") or "", normalized.get("active_until") or ""):
+                continue
+            names = [normalized["canonical_name"], *(normalized.get("aliases") or [])]
+            matched = ""
+            reason = ""
+            if corpus:
+                matched = next(
+                    (name for name in names if contains_exact_term(corpus, name)),
+                    "",
+                )
+                if matched:
+                    reason = f"{source_kind}에서 승인 이름 또는 별칭 `{matched}` 확인"
+            if not matched and repeated_corpus and int(min_repeated_mentions) >= 1:
+                rep_name, rep_count = find_repeated_term_match(
+                    repeated_corpus, names, min_mentions=int(min_repeated_mentions),
+                )
+                if rep_name:
+                    matched = rep_name
+                    reason = f"{source_kind}에서 자막·채팅 반복 언급 `{matched}` ({rep_count}회) 확인"
+            if not matched:
+                if not card_force:
+                    continue
+                matched = normalized.get("display_name") or normalized["canonical_name"]
+                reason = "메모 링크 또는 force_attach로 직접 연결"
+            seen_names.add(key_norm)
+            matched_cards.append(
+                _format_card_projection(
+                    normalized,
+                    card_id=card_id,
+                    matched_term=matched,
+                    reason=reason,
+                    source_kind=source_kind,
+                )
+            )
+            if len(matched_cards) >= MAX_CONTENT_CARDS:
+                return matched_cards
+    return matched_cards
+
+def build_content_context(
+    supplemental: dict | None = None,
+    *,
+    vod_title: str = "",
+    broadcast_date: str = "",
+    manager_texts: tuple[str, ...] | list[str] = (),
+    transcript_texts: Iterable[str] = (),
+    pinned_card_ids: Iterable[str] = (),
+    work_dir: str | Path | None = None,
+    data_root: str | Path | None = None,
+) -> dict | None:
+    """Build bounded content-context projection when matching approved cards or content_pack exist."""
+    from .config import runtime_data_root
+    from .content_info import ContentInfoStore, MIN_REPEATED_MENTIONS, _bounded_joined_text, normalize_name
+
+    texts: list[str] = []
+    if vod_title:
+        texts.append(str(vod_title))
+    if isinstance(supplemental, dict) and supplemental.get("manager_context"):
+        texts.append(str(supplemental["manager_context"]))
+    for extra in manager_texts:
+        if extra:
+            texts.append(str(extra))
+    corpus = normalize_name("\n".join(texts))
+    repeated_raw = _bounded_joined_text(transcript_texts)
+    repeated_corpus = normalize_name(repeated_raw) if repeated_raw else ""
+    pinned_list = [str(cid or "").strip() for cid in (pinned_card_ids or ()) if str(cid or "").strip()]
+    date_str = str(broadcast_date or "").strip()[:10]
+
+    cards: list[dict] = []
+    seen_names: set[str] = set()
+    for pack_card in _load_content_pack_matches(
+        work_dir,
+        corpus=corpus,
+        repeated_corpus=repeated_corpus,
+        pinned_card_ids=pinned_list,
+        min_repeated_mentions=MIN_REPEATED_MENTIONS,
+        broadcast_date=date_str,
+    ):
+        key = normalize_name(pack_card["canonical_name"])
+        if key not in seen_names:
+            seen_names.add(key)
+            cards.append(pack_card)
+
+    if len(cards) < MAX_CONTENT_CARDS and (corpus or repeated_corpus or pinned_list):
+        root = native_path(data_root) if data_root is not None else runtime_data_root()
+        store_dir = root / "content_info"
+        if (store_dir / "cards.json").is_file():
+            store = ContentInfoStore(store_dir)
+            matches = store.match_approved(
+                texts,
+                repeated_texts=transcript_texts,
+                pinned_card_ids=pinned_list,
+                min_repeated_mentions=MIN_REPEATED_MENTIONS,
+                limit=MAX_CONTENT_CARDS,
+                broadcast_date=date_str,
+                include_details=True,
+            )
+            for match in matches:
+                key = normalize_name(match.get("canonical_name"))
+                if not key or key in seen_names:
+                    continue
+                seen_names.add(key)
+                cards.append(
+                    _format_card_projection(
+                        match,
+                        card_id=match["card_id"],
+                        matched_term=match["matched_term"],
+                        reason=match["reason"],
+                        source_kind="content_info_store",
+                    )
+                )
+                if len(cards) >= MAX_CONTENT_CARDS:
+                    break
+
+    if not cards:
+        return None
+
+    body = {
+        "schema_version": CONTENT_CONTEXT_SCHEMA,
+        "policy": (
+            "Approved terminology, participants, and rules background only, never VOD evidence "
+            "or broadcast structure authority. Do not invent unseen events or cite cards in evidence_refs."
+        ),
+        "citable_as_current_evidence": False,
+        "cards": cards,
+    }
+    return dict(body, projection_sha256=_digest(body))
+
+def validate_content_context(value) -> dict:
+    if (
+        not isinstance(value, dict)
+        or value.get("schema_version") != CONTENT_CONTEXT_SCHEMA
+        or value.get("citable_as_current_evidence") is not False
+        or not isinstance(value.get("cards"), list)
+        or not (1 <= len(value["cards"]) <= MAX_CONTENT_CARDS)
+    ):
+        raise ValueError("content_context_invalid")
+    body = {k: v for k, v in value.items() if k != "projection_sha256"}
+    if _digest(body) != value.get("projection_sha256"):
+        raise ValueError("content_context_projection_changed")
+    for card in value["cards"]:
+        if (
+            not isinstance(card, dict)
+            or not card.get("canonical_name")
+            or "manager_note" in card
+            or len(str(card.get("rendered_summary") or "")) > MAX_CARD_RENDER_CHARS
+        ):
+            raise ValueError("content_context_card_invalid")
     return deepcopy(value)

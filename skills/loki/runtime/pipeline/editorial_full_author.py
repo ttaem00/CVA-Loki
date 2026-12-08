@@ -109,6 +109,10 @@ def full_source_context(*, source, packet):
         view['elio_story_context'] = validate_elio_context(packet['elio_story_context'],
             video_no=source['asset']['video_no'])
         view['availability']['elio_story_context'] = 'published_reader_background_not_vod_evidence'
+    if packet.get('content_context') is not None:
+        from .editorial_supplemental_sources import validate_content_context
+        view['content_context'] = validate_content_context(packet['content_context'])
+        view['availability']['content_context'] = 'approved_background_terminology_not_vod_evidence'
     from .editorial_context_exploration import add_active_frames
     from .editorial_visual_input import frame_evidence
     add_active_frames(view, packet)

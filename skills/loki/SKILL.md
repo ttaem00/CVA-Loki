@@ -30,16 +30,17 @@ Whisper는 전사, EmbeddingGemma 2는 근거 탐색, 스크립트는 준비·�
 | 보안 문제 보고·재배포 | [보안 안내](references/SECURITY.md), [제3자 고지](references/THIRD_PARTY_NOTICES.md), [이용허락](LICENSE) |
 | 외부 코드·문서 기여 | [기여 안내와 동의 문안](CONTRIBUTING.md) |
 
-배포·플러그인·스킬·요약 메커니즘은 3.0.9.2이며 `latest`도 Loki 3.0.9.2이다. 새 작업의 실제 버전을 확인하고, 이미 준비한
+배포·플러그인·스킬·요약 메커니즘은 3.0.9.3이며 `latest`도 Loki 3.0.9.3이다. 새 작업의 실제 버전을 확인하고, 이미 준비한
 작업의 버전·원자료·응답·예산은 별칭 변경을 이유로 다시 쓰지 않는다.
 
-### 3.0.9.2 실행 모드·다중 호스트·내보내기
+### 3.0.9.3 실행 모드·다중 호스트·내보내기
 
 - **실행 모드 (`--mode lite|normal|full`)**: `source_acquire.py`와 `prepare`는 `lite`(360p 빠른 취득·Warm-Only 벡터·15분 작성 목표), `normal`(480p·전체 채팅·공개 클립·댓글·30분), `full`(720p·전체 사전 수집·결정론적 5분 구간 힌트·60분) 모드를 지원한다.
 - **준비 시간 vs 작성 시간 분리**: 다운로드·STT·임베딩 준비 시간(`prep_time_note`)은 사전 단계이며 작성 예산(`authoring_minutes`)에서 차감하지 않는다.
 - **다중 작성자 호스트 (`--author-mode`)**: `current_codex`, `current_chatgpt`, `current_claude`, `current_antigravity`, `current_gemini_cli`, `current_gemini_web`, `current_claude_web`, `current_local_llm`을 지원한다.
 - **무부작용 사전 검사 및 중복 읽기 방지**: 최종 제출 전 `loki.py submit --validate-only`로 스키마·근거·미반영 메모(`unreconciled_note_reads`)를 확인하고, `loki.py status --include-read-summary`로 이미 읽은 STT/채팅 구간을 조회한다.
 - **웹 AI·로컬 LLM·크리에이터 내보내기**: `loki.py export-pack` / `import-draft`, `local_llm_author.py`(Ollama/vLLM 3-Pass `--model auto`), `loki.py export --format comment|markers-csv|fcpxml`을 오프라인(`network=deny`) 계약 안에서 사용할 수 있다.
+- **제로터치 콘텐츠 정보 카드 & Dayline 양방향 연동 (선택)**: 온라인 준비 단계에서 `context_pack_prepare.py --work-dir <work> --video-no <id> [--workspace <ws>] [--dayline-dir <dayline>] [--url <링크> | --text-file <텍스트>]`를 실행하면 `<work>/<id>/<id>_context.md`의 공개 링크(예: 나무위키)를 자동 수집(직접 HTTP 차단 시 로컬 Chrome CDP 격리 컨텍스트 비-헤드리스 폴백, 쿠키·저장소 미열람, CAPTCHA/Turnstile 시 즉시 fail-closed 중단)하고 `<workspace>/content_cards.json` (`cva.content_cards.v1`, 24시간 캐시) 및 `<dayline-dir>/content_cards.export.json`과 0-LLM 양방향 동기화한 뒤 `<work>/<id>/content_pack.json`과 보고서 `content_cards_used`를 생성한다. 같은 채널의 이전 로컬 보고서가 있으면 `prepare`가 오프라인(`network=deny`)으로 `prior_summaries`를 묶어 `search_prior_summaries`(작업당 최대 2회, 시각 제거)를 제공한다. 모두 배경 맥락 전용이며 현재 VOD 원문 인용(`evidence_refs`)을 대체하지 않는다.
 - **선택적 짧은 영상 확인 (`gemini-api`)**: 움직임·음향 확인이 필요한 <=60초 구간만 `short_video_check.py`(`editorial_short_video_check`)로 보조 확인하며, 미설치·미인증·14MiB 초과 시 차단을 일으키지 않고 건너뛴다.
 
 ## 1. 설치와 자료 준비

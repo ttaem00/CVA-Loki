@@ -229,8 +229,9 @@ def open_snapshot(root, *, world_revision=None, source_id=None, verify_sources=T
             or file_hash(root / "world.sqlite") != database_sha256):
         raise EvidenceError("published_index_changed")
     uri = "file:" + quote(str(root / "world.sqlite"), safe="/:") + "?mode=ro"
-    db = sqlite3.connect(uri, uri=True, factory=SnapshotConnection)
+    db = sqlite3.connect(uri, uri=True, timeout=5.0, factory=SnapshotConnection)
     db.row_factory = sqlite3.Row
+    db.execute("PRAGMA busy_timeout=5000")
     db.execute("PRAGMA query_only=ON")
     try:
         row = db.execute("SELECT value_json FROM metadata WHERE key='world_revision'").fetchone()
@@ -373,8 +374,9 @@ def build_snapshot(*, assets, work_dir, policy, unit_policy=None, checkpoint=Non
 
         final_path = root / "world.sqlite"
         build_path = final_path if final_path.exists() else root / "build.sqlite"
-        db = sqlite3.connect(build_path)
+        db = sqlite3.connect(build_path, timeout=5.0)
         try:
+            db.execute("PRAGMA busy_timeout=5000")
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("PRAGMA journal_mode=DELETE")
             db.execute("PRAGMA synchronous=FULL")

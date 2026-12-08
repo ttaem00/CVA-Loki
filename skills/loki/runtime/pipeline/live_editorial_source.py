@@ -321,3 +321,38 @@ def clock_summary(value):
         selected_cue_count=len(value["origins"]), descriptor_sha256=digest(value),
         vod_projection_status="unconfirmed",
         policy="Times are elapsed from the original live broadcast start. Only the supplied original cues are evidence; preserve missing intervals and uncertainty. Do not infer whole-broadcast coverage. These times are not VOD playback coordinates; VOD seeking/cut export requires a separately confirmed mapping for the same source revision and exact span.")
+
+def extract_live_manager_context_texts(value) -> list[str]:
+    """Collect non-empty plain text notes/memos from either projected or raw live manager context."""
+    if not isinstance(value, dict):
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def _add(item):
+        text = str(item or "").strip()
+        if text and text not in seen:
+            seen.add(text)
+            out.append(text)
+
+    roots = [value]
+    if isinstance(value.get("manager_context"), dict):
+        roots.append(value["manager_context"])
+    for root in roots:
+        prof = root.get("profile")
+        if isinstance(prof, dict):
+            _add(prof.get("manager_context"))
+        for family, keys in (
+            ("scenes", ("claim", "text", "memo")),
+            ("events", ("text_raw", "textRaw", "text")),
+            ("directives", ("text_raw", "textRaw", "text")),
+        ):
+            for row in root.get(family) or []:
+                if not isinstance(row, dict):
+                    continue
+                if str(row.get("status") or "").lower() in {"withdrawn", "deleted"}:
+                    continue
+                for key in keys:
+                    if row.get(key):
+                        _add(row[key])
+    return out
