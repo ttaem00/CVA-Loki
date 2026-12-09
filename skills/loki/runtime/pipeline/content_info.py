@@ -25,7 +25,7 @@ from contextlib import contextmanager
 
 from copy import deepcopy
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from functools import wraps
 
@@ -81,7 +81,7 @@ def _terms(value: Any, *, limit: int, item_limit: int = 80) -> list[str]:
             break
     return out
 
-def _participants(value: Any, *, limit: int = 40) -> list[dict[str, str]]:
+def _participants(value: Any, *, limit: int = 80) -> list[dict[str, str]]:
     rows = value if isinstance(value, list) else []
     out: list[dict[str, str]] = []
     seen: set[tuple[str, str]] = set()
@@ -112,15 +112,25 @@ def normalize_name(value: Any) -> str:
     text = unicodedata.normalize("NFKC", str(value or "")).casefold().strip()
     return re.sub(r"\s+", " ", text)
 
+_GENERIC_SUBPAGE_LEAVES = frozenset({
+    "참가자", "참여자", "참여 인원", "참가 인원", "참여 멤버", "참가 멤버",
+    "규칙", "일정", "역사", "개요", "둘러보기", "사건사고", "논란", "시스템",
+})
+
 def derive_display_name(canonical_name: str, aliases: Iterable[str] = ()) -> str:
     clean = str(canonical_name or "").strip()
     if "/" in clean:
-        leaf = clean.rsplit("/", 1)[-1].strip()
-        if len(leaf) >= 2:
+        parent, leaf = clean.rsplit("/", 1)
+        leaf = leaf.strip()
+        if normalize_name(leaf) in _GENERIC_SUBPAGE_LEAVES:
+            parent_leaf = parent.rsplit("/", 1)[-1].strip()
+            if len(parent_leaf) >= 2:
+                return parent_leaf[:80]
+        elif len(leaf) >= 2:
             return leaf[:80]
     for alias in aliases or ():
         item = str(alias or "").strip()
-        if len(item) >= 2 and "/" not in item:
+        if len(item) >= 2 and "/" not in item and normalize_name(item) not in _GENERIC_SUBPAGE_LEAVES:
             return item[:80]
     return clean[:80]
 
@@ -561,7 +571,7 @@ class ContentInfoStore:
                 "aliases": _terms([*(existing.get("aliases") or []), *(incoming.get("aliases") or [])], limit=30, item_limit=120),
                 "repeat_units": _terms([*(existing.get("repeat_units") or []), *(incoming.get("repeat_units") or [])], limit=20),
                 "common_terms": _terms([*(existing.get("common_terms") or []), *(incoming.get("common_terms") or [])], limit=40),
-                "participants": merged_participants[:40],
+                "participants": merged_participants[:80],
                 "public_sources": merged_sources[:10],
                 "manager_note": existing.get("manager_note") or incoming.get("manager_note") or "",
                 "activity_kind": existing.get("activity_kind") or incoming.get("activity_kind") or "",
@@ -672,9 +682,30 @@ class ContentInfoStore:
             if target_date and not is_pinned:
                 if active_from and target_date < active_from:
                     continue
-                if active_until and target_date > active_until:
+                if active_until:
+
+                    try:
+                        until_grace = (datetime.strptime(active_until, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+                    except ValueError:
+                        until_grace = active_until
+                    if target_date > until_grace:
+                        continue
+            raw_names = [
+                approved.get("canonical_name"),
+                approved.get("display_name"),
+                *(approved.get("aliases") or []),
+            ]
+            names: list[str] = []
+            seen_names: set[str] = set()
+            for raw_n in raw_names:
+                val = _text(raw_n, 120)
+                norm = normalize_name(val)
+                if not norm or len(norm) < 2 or norm in seen_names:
                     continue
-            names = [approved.get("canonical_name"), *(approved.get("aliases") or [])]
+                if norm in {"서버", "대회", "합방", "내전", "스토리", "이벤트", "방송", "게임"}:
+                    continue
+                seen_names.add(norm)
+                names.append(val)
             matched = ""
             reason = ""
             if is_pinned:

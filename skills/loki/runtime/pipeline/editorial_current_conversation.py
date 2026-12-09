@@ -297,6 +297,9 @@ def prepare(spec):
                     or not read_root.is_relative_to(source_dir / 'current-conversation')
                     or read_root.is_relative_to(root)):
                 raise ValueError('current_conversation_read_index_root_outside_source')
+        if 'source_data_dir' in spec and spec['source_data_dir'] is not None:
+            if not isinstance(spec['source_data_dir'], str) or not spec['source_data_dir'].strip():
+                raise ValueError('current_conversation_source_data_dir_invalid')
         from .highlight_prompt_assets import load_full_author_prompt
         prompt_asset = load_full_author_prompt(spec.get('author_prompt_profile'),
             chronological_overview=selected_pipeline == current_pipeline())
@@ -376,7 +379,8 @@ def prepare(spec):
         orientation_artifacts, orientations = [], []
         from .editorial_current_sources import prepare_sources
         bundle = prepare_sources(service=service, source_dir=source_dir, vod=vod,
-                                 base_path=base, chunks=chunks, comment_source_dir=comment_dir)
+                                 base_path=base, chunks=chunks, comment_source_dir=comment_dir,
+                                 data_dir=spec.get("source_data_dir"))
         media = None
         media_path = prepared_media_path
         if media_path:

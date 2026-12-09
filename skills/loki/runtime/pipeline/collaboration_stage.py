@@ -19,9 +19,9 @@ from .collaboration_candidates import (
     merge_period_roster_candidates, project_live_collaboration_notes, public_collaboration_candidates,
 )
 
-VERSION = "loki_3_0_9_3"
+VERSION = "loki_3_0_9_4"
 
-SUPPORTED_VERSIONS = frozenset({"loki_3_0_9_2", VERSION})
+SUPPORTED_VERSIONS = frozenset({"loki_3_0_9_2", "loki_3_0_9_3", VERSION})
 
 _SCHEMA = "loki.collaboration-stage.v1"
 

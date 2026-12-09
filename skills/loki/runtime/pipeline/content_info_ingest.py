@@ -26,13 +26,13 @@ import tempfile
 
 import threading
 
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Mapping
 
 import unicodedata
 
 from urllib.parse import unquote, urlparse
 
-from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from .content_info import (
     STATUS_APPROVED,
@@ -93,10 +93,26 @@ _CLOUDFLARE_MARKER_RE = re.compile(
     r"(?i)(?:just a moment|attention required|verify you are human|cf-browser-verification|cloudflare)"
 )
 
+_ACCESS_WALL_MARKER_RE = re.compile(
+    r"(?i)(?:"
+    r"just\s+a\s+moment|attention\s+required|verify\s+you\s+are\s+human|cf-browser-verification|"
+    r"404\s*not\s*found|page\s*not\s*found|access\s*denied|"
+    r"sign\s+in\s+to\b|log\s*in\s+to\b|please\s+sign\s+in|please\s+log\s+in|"
+    r"로그인이\s*필요|로그인\s*후\s*이용|권한이\s*없|접근\s*권한|접근할\s*수\s*없|"
+    r"페이지를\s*찾을\s*수\s*없|문서를\s*찾을\s*수\s*없|존재하지\s*않는\s*(?:페이지|문서)"
+    r")"
+)
+
+_RAW_BLOCK_TITLES = frozenset({
+    "로그인", "login", "sign in", "sign in to notion",
+    "404", "404 not found", "not found", "access denied",
+    "forbidden", "just a moment", "attention required",
+})
+
 _WIKI_BOILERPLATE_LINE_RE = re.compile(
     r"^(?:최근\s*수정\s*시각|분류|상위\s*문서|편집\s*권한|토론|역사|외부\s*링크)\s*[:：]|"
     r"^분류[가-힣A-Za-z0-9]|"
-    r"^(?:목차|더\s*보기|접기|펼치기|최근\s*변경|최근\s*토론|특수\s*기능|편집|토론|역사|관련\s*문서|\[\s*펼치기\s*·\s*접기\s*\])$"
+    r"^(?:목차|더\s*보기|접기|펼치기|최근\s*변경|최근\s*토론|특수\s*기능|편집|토론|역사|관련\s*문서|분류|\[\s*펼치기\s*·\s*접기\s*\])$"
 )
 
 _WIKI_FOOTER_STOP_RE = re.compile(
@@ -110,7 +126,11 @@ _DATE_RANGE_RE = re.compile(
 )
 
 _KO_DATE_RANGE_RE = re.compile(
-    r"(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일[^\n~-–—]{0,20}?(?:~|-|–|—)\s*(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일"
+    r"(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:\([월화수목금토일]\))?"
+    r"(?:\s*(?:오전|오후)\s*\d{1,2}시(?:\s*\d{1,2}분)?)?"
+    r"(?:\s*(?:~|-|–|—|부터)\s*)[^\n~부터]{0,20}?"
+    r"(?:(\d{4})\s*년\s*)?(?:(\d{1,2})\s*월\s*)?(?:(\d{1,2})\s*일(?:\([월화수목금토일]\))?\s*또는\s*)?"
+    r"(?:(\d{4})\s*년\s*)?(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일"
 )
 
 _SINGLE_START_DATE_RE = re.compile(
@@ -122,7 +142,7 @@ _SINGLE_ANY_DATE_RE = re.compile(
 )
 
 _ROLE_LIST_RE = re.compile(
-    r"^\s*[-*•]?\s*(운영진|총괄(?:\s*및\s*제작)?|제작진|스타팅\s*멤버|초기\s*멤버|초대\s*멤버|추가\s*멤버|참가\s*인원|참여\s*인원)"
+    r"^\s*[-*•]?\s*(운영\s*/\s*제작|운영진|총괄(?:\s*및\s*제작)?|제작진|스타팅\s*멤버|초기\s*멤버|초대\s*멤버|추가\s*멤버|참여\s*멤버|참가\s*멤버|참가자|참여자|참가\s*인원|참여\s*인원)"
     r"(?:\s*\([^()\n]{1,20}\))?\s*[:：]\s*(.*)$"
 )
 
@@ -283,8 +303,9 @@ def _fetch_host_bridge_reference(url: str, *, timeout_seconds: int = 22) -> tupl
             },
             method="POST",
         )
+        opener = build_opener(ProxyHandler({}), _SafeRedirectHandler(max_hops=0))
         try:
-            with urlopen(req, timeout=max(5, int(timeout_seconds))) as resp:
+            with opener.open(req, timeout=max(5, int(timeout_seconds))) as resp:
                 data = json.loads(resp.read(1_000_000).decode("utf-8", errors="replace"))
         except Exception as exc:
             _LOG.debug("host bridge reference read failed via %s: %s", base, exc)
@@ -297,6 +318,10 @@ def _fetch_host_bridge_reference(url: str, *, timeout_seconds: int = 22) -> tupl
             title = str(row.get("title") or "").strip()
             body = str(row.get("body") or "").strip()
             combined = f"# {title}\n{body}" if title and not body.startswith("#") else body
+            if _CLOUDFLARE_MARKER_RE.search(combined[:1500]):
+                return False, "cloudflare_or_challenge", ""
+            if _ACCESS_WALL_MARKER_RE.search(combined[:1500]):
+                return False, "access_wall_or_not_found", ""
             if len(combined.strip()) >= 40:
                 return True, "ok_host_chrome", combined.strip()
         last_reason = "host_chrome_empty"
@@ -349,6 +374,8 @@ _EXCLUDED_MEMO_HOSTS = frozenset({
     "play.sooplive.co.kr", "vod.sooplive.co.kr", "afreecatv.com", "www.afreecatv.com",
     "ttaem.com", "www.ttaem.com", "discord.gg", "discord.com",
     "x.com", "twitter.com", "instagram.com", "www.instagram.com",
+    "store.steampowered.com", "steamcommunity.com", "ogqmarket.naver.com",
+    "naver.me", "smartstore.naver.com", "brand.naver.com",
 })
 
 _MEDIA_EXT_RE = re.compile(r"\.(?:mp4|mkv|webm|mov|avi|mp3|wav|flac|png|jpe?g|gif|webp|zip|7z|pdf)$", re.IGNORECASE)
@@ -457,6 +484,268 @@ def _detect_table_delimiter(line: str) -> str | None:
         return "|"
     return None
 
+_KO_TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(?::\d{2})?$")
+
+_INFOBOX_PAIR_LABELS = frozenset({
+    "운영/제작", "장르", "운영 기간", "진행 기간", "기간", "일정", "플랫폼",
+    "총 참여자", "형식", "유형", "별칭", "약칭", "버전", "후원", "주최",
+    "서버 설명회", "운영 방식",
+})
+
+_INFOBOX_SKIP_VALUES = frozenset({"참여 인원 문단", "참조", "참여 인원 문단 참조"})
+
+_PROSE_PARTICLE_START_RE = re.compile(
+    r"^(?:은|는|이|가|을|를|의|에|에서|에게|로|으로|으로부터|로부터|와|과|도|만|부터|까지)(?:\s|$)"
+)
+
+_TABLE_NOISE_LINES = frozenset({
+    "구분", "명단", "인원수", "합계", "총 참여자", "참여 인원 문단", "참여 인원 문단 참조",
+    "참조", "공지 내용", "금액", "보상", "비고", "주요 일정 및 운영 정보", "컨텐츠 진행 방식",
+    "참여 안내", "초대 현황별 가계도", "도네이션 금액표", "장비 종류", "조작키", "탐사 준비 화면",
+    "맵 종류", "탐사 중 확인할 것",
+})
+
+_GENERIC_TERM_HEADINGS = frozenset({
+    "콘텐츠", "규칙", "시스템", "아이템", "조작", "입장", "상자", "보급", "에너지", "치료",
+    "특성", "스킬", "방어구", "탄약", "퀘스트", "출발", "수색", "획득", "탈출",
+    "탐사 중 준비", "탐사 준비", "탐사 중 행동", "복귀와 성장", "귀환 후",
+    "두번째 탐사 준비", "두번째 거점 시설", "로비와 거점", "장비 구매", "치료·우편·거점",
+    "후원 연동(api)", "후원 연동", "참여 인원", "초대 현황", "공개 전 정보", "진행 과정", "여담",
+    "개요", "파츠 클릭", "장착 완료", "기울기 모션", "p키", "맵 선택", "정보",
+})
+
+def _split_compound_term_heading(title: str) -> list[str]:
+    clean = re.sub(r"\([^()\n]{1,20}\)", "", str(title or "")).strip(" :·-")
+    if not clean:
+        return []
+    parts = [clean]
+    if "·" in clean:
+        parts = [p.strip() for p in clean.split("·") if len(p.strip()) >= 2]
+    elif re.search(r"[가-힣](?:과|와)\s+[가-힣]", clean):
+        m = re.match(r"^([가-힣A-Za-z0-9]{2,12})(?:과|와)\s+([가-힣A-Za-z0-9]{2,12})$", clean)
+        if m:
+            parts = [m.group(1), m.group(2)]
+    out: list[str] = []
+    for p in parts:
+        norm = normalize_name(p)
+        if 2 <= len(p) <= 24 and norm not in _GENERIC_TERM_HEADINGS:
+            out.append(p)
+    return out
+
+def _coalesce_broken_wiki_lines(raw_lines: list[str]) -> list[str]:
+    """Rejoin HTML-anchor splits and drop NamuWiki navbox/TOC chrome before parsing."""
+    if not raw_lines:
+        return []
+
+    is_split_wiki_dom = any(
+        re.fullmatch(r"\d+(?:\.\d+)*\.", r) or r in {"최근 수정 시각:", "최근 수정 시각", "최근 변경", "최근 토론"}
+        for r in raw_lines[:250]
+    ) or any(
+        re.fullmatch(r"\d+(?:\.\d+)*", raw_lines[k]) and raw_lines[k + 1].startswith(". ")
+        for k in range(min(200, max(0, len(raw_lines) - 1)))
+    )
+    if not is_split_wiki_dom:
+        return [r for r in raw_lines if r != "관련 문서"]
+
+
+    pre_cleaned: list[str] = []
+    idx = 0
+    in_category_block = False
+    in_navbox = False
+    seen_body = False
+    while idx < len(raw_lines):
+        cur = raw_lines[idx]
+        nxt = raw_lines[idx + 1] if idx + 1 < len(raw_lines) else ""
+        if (
+            cur in _INFOBOX_PAIR_LABELS
+            or cur.startswith("#")
+            or re.match(r"^\d+(?:\.\d+)*\.(?:\s|$)", cur)
+            or (re.fullmatch(r"\d+(?:\.\d+)*", cur) and nxt.startswith(". "))
+        ):
+            seen_body = True
+        if cur in {"최근 변경", "최근 토론", "특수 기능", "편집", "토론", "역사", "[ 펼치기 · 접기 ]"}:
+            idx += 1
+            continue
+        if cur in {"최근 수정 시각:", "최근 수정 시각"} and _KO_TIMESTAMP_RE.match(nxt):
+            idx += 2
+            if idx < len(raw_lines) and raw_lines[idx].isdigit() and len(raw_lines[idx]) <= 2:
+                idx += 1
+            continue
+        if _KO_TIMESTAMP_RE.match(cur):
+            idx += 1
+            continue
+        if cur == "분류":
+            in_category_block = True
+            idx += 1
+            continue
+        if in_category_block:
+            if cur in _INFOBOX_PAIR_LABELS or cur == "관련 문서" or cur.endswith("관련 문서") or re.match(r"^1\s*\.?\s*(?:개요)?$", cur):
+                in_category_block = False
+            elif len(cur) <= 40 and not cur.endswith(("다.", "요.")):
+                idx += 1
+                continue
+            else:
+                in_category_block = False
+        if not seen_body and (cur == "관련 문서" or cur.endswith("관련 문서")):
+            in_navbox = True
+            idx += 1
+            continue
+        if in_navbox:
+            if (
+                cur in _INFOBOX_PAIR_LABELS
+                or cur.startswith("#")
+                or re.match(r"^\d+(?:\.\d+)*\.(?:\s|$)", cur)
+                or (re.match(r"^\d+(?:\.\d+)*\.?$", cur) and nxt.startswith("."))
+            ):
+                in_navbox = False
+            elif len(cur) == 1 and "가" <= cur <= "힣":
+
+                in_navbox = False
+            else:
+                idx += 1
+                continue
+        if cur.isdigit() and len(cur) <= 2 and idx < 15:
+            if not (nxt == ". 개요" or nxt.startswith(".") or nxt == "개요"):
+                idx += 1
+                continue
+        pre_cleaned.append(cur)
+        idx += 1
+
+
+    no_banner: list[str] = []
+    i = 0
+    while i < len(pre_cleaned):
+        if len(pre_cleaned[i]) == 1 and "가" <= pre_cleaned[i] <= "힣":
+            j = i
+            while j < len(pre_cleaned) and len(pre_cleaned[j]) == 1 and "가" <= pre_cleaned[j] <= "힣":
+                j += 1
+            if j - i >= 2:
+                i = j
+                continue
+        no_banner.append(pre_cleaned[i])
+        i += 1
+
+
+    combined: list[tuple[str, bool]] = []
+    i = 0
+    while i < len(no_banner):
+        cur = no_banner[i]
+        nxt = no_banner[i + 1] if i + 1 < len(no_banner) else ""
+        if re.fullmatch(r"\d+(?:\.\d+)*", cur) and nxt.startswith(". ") and len(nxt) <= 65:
+            combined.append((f"{cur}{nxt}", True))
+            i += 2
+            continue
+        if re.fullmatch(r"\d+(?:\.\d+)*\.", cur) and nxt and not re.match(r"^\d+(?:\.\d+)*\.", nxt) and len(nxt) <= 60:
+            combined.append((f"{cur} {nxt}", False))
+            i += 2
+            continue
+        combined.append((cur, False))
+        i += 1
+
+    has_body_headings = any((not is_toc) and re.match(r"^1\.\s+개요", text) for text, is_toc in combined)
+    no_toc = [text for text, is_toc in combined if not (has_body_headings and is_toc)]
+
+
+    merged: list[str] = []
+    i = 0
+    while i < len(no_toc):
+        cur = no_toc[i]
+        if cur in {"참여 인원 문단", "참조", "참여 인원 문단 참조"}:
+            i += 1
+            continue
+        if cur in _INFOBOX_PAIR_LABELS and i + 1 < len(no_toc):
+            vals: list[str] = []
+            j = i + 1
+            while j < len(no_toc):
+                cand = no_toc[j]
+                if cand in _INFOBOX_PAIR_LABELS or re.match(r"^\d+(?:\.\d+)*\.\s+", cand):
+                    break
+                if cand in _INFOBOX_SKIP_VALUES:
+                    vals = []
+                    j += 1
+                    break
+                if cand.startswith((",", "·")) or (vals and vals[-1].endswith((",", "·", "~"))):
+                    vals[-1] = (vals[-1] + (" " if cand not in {",", "·"} and not cand.startswith(",") else "") + cand).strip()
+                    j += 1
+                    continue
+                if cand in {"~", "-"} and vals:
+                    vals[-1] = vals[-1] + " " + cand
+                    j += 1
+                    continue
+                if len(vals) == 0 or (
+                    len(cand) <= 24
+                    and (re.search(r"\d+\s*(?:일|월|시|~)", cand) or (j > i + 1 and no_toc[j - 1] == ","))
+                    and cur in {"진행 기간", "운영 기간", "운영/제작", "장르", "스타팅 멤버", "참여 멤버"}
+                ):
+                    vals.append(cand)
+                    j += 1
+
+                    if cur == "진행 기간" and len(vals) <= 6 and j < len(no_toc) and re.match(r"^(?:1\d|2\d|\d{4}|\d+월|\d+일|오전|오후)", no_toc[j]):
+                        continue
+                    if j < len(no_toc) and (no_toc[j] in {",", "·", "~"} or no_toc[j].startswith((",", "·", "~"))):
+                        continue
+                    if not vals[-1].endswith((",", "·", "~")):
+                        break
+                else:
+                    break
+            joined_val = re.sub(r"^\s*[:：]\s*", "", re.sub(r"\s+,", ",", " ".join(vals))).strip()
+            if joined_val and joined_val not in _INFOBOX_SKIP_VALUES:
+                merged.append(f"{cur}: {joined_val}")
+            i = j
+            continue
+
+        if merged:
+            prev = merged[-1]
+            prev_is_heading = _classify_section_heading(prev)[0] or prev.startswith("#")
+            cur_is_heading = _classify_section_heading(cur)[0] or cur.startswith("#")
+            prev_is_structured = prev.startswith(("-", "*", "•", "|")) or ("\t" in prev) or ("|" in prev)
+            cur_is_structured = cur.startswith(("-", "*", "•", "|")) or ("\t" in cur) or ("|" in cur)
+            if not prev_is_heading and not cur_is_heading and not prev_is_structured and not cur_is_structured:
+                if cur in {",", "·", "~"}:
+                    merged[-1] = prev + cur
+                    i += 1
+                    continue
+                if cur.startswith((",", "·")):
+                    merged[-1] = prev + cur
+                    i += 1
+                    continue
+                if cur.startswith(": ") or cur == ":":
+                    merged[-1] = prev + cur
+                    i += 1
+                    continue
+                if prev.endswith((",", "·", "~", ":")):
+                    merged[-1] = prev + " " + cur
+                    i += 1
+                    continue
+                if _PROSE_PARTICLE_START_RE.match(cur):
+                    merged[-1] = prev + cur
+                    i += 1
+                    continue
+
+                if (
+                    len(prev) <= 45
+                    and not prev.endswith(("다.", "요.", "음.", "함.", ".", "!", "?", "명"))
+                    and not cur.endswith(("명"))
+                    and prev not in _TABLE_NOISE_LINES
+                    and cur not in _TABLE_NOISE_LINES
+                    and not _ROLE_LIST_RE.match(prev)
+                    and not _ROLE_LIST_RE.match(cur)
+                    and not prev.startswith(("운영진", "스타팅", "참여 멤버", "초대 멤버", "구분"))
+                    and (
+                        prev.endswith(("는", "은", "즉", "및", "또는", "와", "과"))
+                        or (len(cur) <= 22 and not re.fullmatch(r"\d[\d,.]*(?:원|명)", cur))
+                    )
+                    and not re.match(r"^(?:\d+[.,]|\d+명|금액|보상|비고)", cur)
+                    and len(prev) + len(cur) < 160
+                ):
+                    merged[-1] = prev + " " + cur
+                    i += 1
+                    continue
+        merged.append(cur)
+        i += 1
+
+    return [re.sub(r"\s+", " ", line).strip() if "\t" not in line else line for line in merged if line.strip()]
+
 def _clean_text_lines(raw_text: str) -> tuple[list[str], int]:
     cleaned_lines: list[str] = []
     real_name_filtered = 0
@@ -518,12 +807,12 @@ def _clean_text_lines(raw_text: str) -> tuple[list[str], int]:
         if _WIKI_FOOTER_STOP_RE.match(line):
             break
 
-        if _WIKI_BOILERPLATE_LINE_RE.match(line):
+        if _WIKI_BOILERPLATE_LINE_RE.match(line) and line not in {"분류", "관련 문서"}:
             skip_next_value_line = False
             continue
 
         cleaned_lines.append(line)
-    return cleaned_lines, real_name_filtered
+    return _coalesce_broken_wiki_lines(cleaned_lines), real_name_filtered
 
 def _valid_iso_date(year: int, month: int, day: int) -> str:
     if not (1 <= month <= 12 and 1 <= day <= 31):
@@ -541,10 +830,12 @@ def _parse_date_range(text: str, *, allow_single_start: bool = False) -> tuple[s
         return start, end
     ko_match = _KO_DATE_RANGE_RE.search(text)
     if ko_match:
-        y1, m1, d1, y2, m2, d2 = ko_match.groups()
+        y1, m1, d1, _alt_y, alt_m, _alt_d, y2, m2, d2 = ko_match.groups()
         start = _valid_iso_date(int(y1), int(m1), int(d1))
-        end_year = int(y2) if y2 else (int(y1) if (int(m2), int(d2)) >= (int(m1), int(d1)) else int(y1) + 1)
-        end = _valid_iso_date(end_year, int(m2), int(d2))
+        resolved_y2 = y2 or _alt_y
+        resolved_m2 = m2 or alt_m or m1
+        end_year = int(resolved_y2) if resolved_y2 else (int(y1) if (int(resolved_m2), int(d2)) >= (int(m1), int(d1)) else int(y1) + 1)
+        end = _valid_iso_date(end_year, int(resolved_m2), int(d2))
         if end and start and end < start:
             return start, ""
         return start, end
@@ -674,6 +965,7 @@ def _extract_fields_from_lines(
     repeat_units: list[str] = []
     common_terms: list[str] = []
     participants: list[dict[str, str]] = []
+    overview_desc_parts: list[str] = []
     desc_parts: list[str] = []
     active_from = ""
     active_until = ""
@@ -694,6 +986,8 @@ def _extract_fields_from_lines(
     active_from, active_until = _parse_date_range(full_text)
 
     for idx, line in enumerate(lines):
+        if line in _TABLE_NOISE_LINES or re.fullmatch(r"\d+\s*명", line) or re.fullmatch(r"\d[\d,.]*원", line):
+            continue
         is_heading, heading_title, section_kind = _classify_section_heading(line)
         if is_heading:
             pending_participant_role = ""
@@ -710,7 +1004,10 @@ def _extract_fields_from_lines(
                 current_section = section_kind
             else:
                 if re.match(r"^\d+\.\s+", line.strip()):
-                    current_section = ""
+                    current_section = "overview" if "공개 전" in heading_title or "소개" in heading_title else ""
+                else:
+                    if current_section == "terms":
+                        _add_unique_terms(common_terms, _split_compound_term_heading(heading_title), limit=40)
                 if line.startswith("#") and not canonical_name:
                     main_title, extra_aliases = _split_title_and_alias(heading_title)
                     canonical_name = main_title[:120]
@@ -733,7 +1030,7 @@ def _extract_fields_from_lines(
             cand_title, cand_aliases = _split_title_and_alias(line)
             next_is_heading = len(lines) > 1 and _classify_section_heading(lines[1])[0]
             matches_url = bool(url_doc_title and normalize_name(cand_title) == normalize_name(url_doc_title))
-            if next_is_heading or matches_url:
+            if next_is_heading or matches_url or idx + 1 < len(lines) and ":" in lines[idx + 1]:
                 if not canonical_name:
                     canonical_name = cand_title[:120]
                 _add_unique_terms(
@@ -746,7 +1043,7 @@ def _extract_fields_from_lines(
         role_match = _ROLE_LIST_RE.match(line)
         standalone_role_match = (
             re.match(
-                r"^(운영진|총괄(?:\s*및\s*제작)?|제작진|스타팅\s*멤버|초기\s*멤버|초대\s*멤버|추가\s*멤버)(?:\s*\([^()\n]{1,20}\))?$",
+                r"^(운영\s*/\s*제작|운영진|총괄(?:\s*및\s*제작)?|제작진|스타팅\s*멤버|초기\s*멤버|초대\s*멤버|추가\s*멤버|참여\s*멤버|참가\s*멤버|참가자)(?:\s*\([^()\n]{1,20}\))?$",
                 line,
             )
             if current_section == "participants"
@@ -773,14 +1070,14 @@ def _extract_fields_from_lines(
 
         if (
             (pending_participant_role or current_section == "participants")
-            and "," in line
             and "\t" not in line
             and "|" not in line
             and not line.endswith(("다.", "요.", "음.", "함."))
             and not re.match(r"^\s*[^:：]{1,30}\s*[:：]", line)
+            and ("," in line or pending_participant_role)
         ):
             csv_names = _parse_name_csv(line.lstrip("-*• "))
-            if len(csv_names) >= 2:
+            if len(csv_names) >= 2 or (pending_participant_role and len(csv_names) == 1):
                 role_label = pending_participant_role or "참여 스트리머"
                 for name in csv_names:
                     participants.append({
@@ -803,7 +1100,7 @@ def _extract_fields_from_lines(
             continue
 
         labeled = re.match(
-            r"^(?:[-*•]\s*)?(이름|서버명|제목|별칭|약칭|동의어|형식|장르(?:\s*및\s*콘셉트)?|콘셉트|유형|기간|운영\s*기간|일정|오픈\s*일정|반복\s*단위|진행\s*단위|진행\s*방식|용어|규칙|주요\s*용어|키워드|설명|개요)\s*[:：]\s*(.+)$",
+            r"^(?:[-*•]\s*)?(이름|서버명|제목|별칭|약칭|동의어|형식|장르(?:\s*및\s*콘셉트)?|콘셉트|유형|기간|운영\s*기간|진행\s*기간|운영\s*방식|일정|오픈\s*일정|반복\s*단위|진행\s*단위|진행\s*방식|용어|규칙|주요\s*용어|키워드|설명|개요|플랫폼|버전|후원|주최|서버\s*설명회)\s*[:：]\s*(.+)$",
             line,
         )
         if labeled:
@@ -822,20 +1119,21 @@ def _extract_fields_from_lines(
                 if not content_type:
                     content_type = val[:80]
                 if len(val) > 24:
-                    desc_parts.append(val)
-            elif key in {"기간", "운영기간", "일정", "오픈일정"}:
+                    overview_desc_parts.append(val)
+            elif key in {"기간", "운영기간", "진행기간", "일정", "오픈일정"}:
                 s, e = _parse_date_range(val, allow_single_start=True)
-                if s:
-                    active_from, active_until = s, e
-                desc_parts.append(val)
+                if s and (e or not active_from):
+                    active_from, active_until = s, (e or active_until)
+                if current_section == "overview" or len(val) >= 12:
+                    overview_desc_parts.append(f"{labeled.group(1)}: {val}")
             elif key in {"반복단위", "진행단위"}:
                 _add_unique_terms(repeat_units, _parse_list_items(val, limit=15), limit=20)
-            elif key in {"진행방식"}:
-                desc_parts.append(val)
+            elif key in {"진행방식", "운영방식"}:
+                overview_desc_parts.append(f"{labeled.group(1)}: {val}")
             elif key in {"용어", "규칙", "주요용어", "키워드"}:
                 _add_unique_terms(common_terms, _parse_list_items(val, limit=30), limit=40)
             elif key in {"설명", "개요"}:
-                desc_parts.append(val)
+                overview_desc_parts.append(val)
             continue
 
         if current_section == "terms" and "\t" not in line and "|" not in line:
@@ -917,8 +1215,12 @@ def _extract_fields_from_lines(
             })
             continue
 
-        if not line.startswith("#") and len(line) >= 6:
-            desc_parts.append(line.replace("\t", " "))
+        if not line.startswith("#") and len(line) >= 6 and current_section != "participants":
+            clean_desc_line = line.replace("\t", " ")
+            if current_section == "overview":
+                overview_desc_parts.append(clean_desc_line)
+            else:
+                desc_parts.append(clean_desc_line)
 
     if canonical_name:
         hinted_title, hinted_aliases = _split_title_and_alias(canonical_name)
@@ -941,13 +1243,15 @@ def _extract_fields_from_lines(
             [a for a in extra_from_url if normalize_name(a) != normalize_name(canonical_name)],
             limit=20,
         )
-    if not canonical_name and desc_parts:
-        first_sentence = re.split(r"[.!?\n]", desc_parts[0], maxsplit=1)[0].strip()
+    if not canonical_name and (overview_desc_parts or desc_parts):
+        first_src = (overview_desc_parts or desc_parts)[0]
+        first_sentence = re.split(r"[.!?\n]", first_src, maxsplit=1)[0].strip()
         canonical_name = first_sentence[:60]
 
-    description = " ".join(desc_parts).strip()
-    if len(description) > 400:
-        description = description[:399].rstrip(" ,.;:") + "…"
+    chosen_desc_parts = overview_desc_parts if sum(len(p) for p in overview_desc_parts) >= 30 else [*overview_desc_parts, *desc_parts]
+    description = " ".join(chosen_desc_parts).strip()
+    if len(description) > 450:
+        description = description[:449].rstrip(" ,.;:") + "…"
 
     sources: list[dict[str, str]] = []
     if url:
@@ -1012,6 +1316,24 @@ def extract_content_card_draft(
     lines, real_name_filtered = _clean_text_lines(raw_text)
     if not lines:
         raise ValueError("추출할 수 있는 유효한 공개 본문 내용이 없습니다.")
+
+    if source_mode == "public_url":
+        first_clean = re.sub(r"^#{1,6}\s+", "", lines[0]).strip().casefold()
+        if (
+            _CLOUDFLARE_MARKER_RE.search(raw_text[:1500])
+            or _ACCESS_WALL_MARKER_RE.search(raw_text[:2000])
+            or first_clean in _RAW_BLOCK_TITLES
+        ):
+            return {
+                "ok": False,
+                "status": "paste_required",
+                "reason": "access_wall_or_not_found",
+                "url": clean_url,
+                "message": (
+                    "외부 페이지가 로그인 화면·접근 제한·오류 페이지(404 등)로 응답했습니다. "
+                    "브라우저에서 본문 핵심 내용만 복사해 아래 텍스트 칸에 붙여넣어 추출해 주세요."
+                ),
+            }
 
     draft = _extract_fields_from_lines(
         lines,
@@ -1172,13 +1494,47 @@ def _card_fresh_within_ttl(card: dict[str, Any], *, ttl_hours_active: int) -> bo
     age_sec = (datetime.now(timezone.utc) - updated_dt).total_seconds()
     return age_sec < ttl * 3600
 
+_LOW_QUALITY_AUTO_TITLES = frozenset({
+    "새 콘텐츠", "로그인", "login", "sign in", "404", "404 not found", "not found",
+    "access denied", "forbidden", "just a moment", "attention required",
+    "notion", "google docs", "google 문서", "github",
+    "나무위키", "나무위키:대문", "위키백과", "대문",
+    "공지", "공지사항", "안내", "일정", "방송 일정", "방송 공지",
+    "홈", "home", "index", "untitled",
+})
+
+def is_auto_approvable_content_draft(draft: Mapping[str, Any]) -> tuple[bool, str]:
+    """Fail closed before saving/syncing thin boilerplate, login walls, or untitled pages."""
+    if not isinstance(draft, Mapping):
+        return False, "low_quality_draft"
+    name = str(draft.get("canonical_name") or "").strip()
+    lower_name = name.casefold()
+    if len(name) < 2 or re.fullmatch(r"[\d\W_]+", name) is not None:
+        return False, "low_quality_draft"
+    if lower_name in _LOW_QUALITY_AUTO_TITLES or lower_name.startswith(
+        ("404 ", "access denied", "just a moment", "로그인", "sign in")
+    ):
+        return False, "low_quality_draft"
+    desc = str(draft.get("description") or "").strip()
+    if _ACCESS_WALL_MARKER_RE.search(name) or _ACCESS_WALL_MARKER_RE.search(desc):
+        return False, "low_quality_draft"
+    participants = draft.get("participants") or []
+    common_terms = draft.get("common_terms") or []
+    if len(desc) < 20 and len(participants) == 0 and len(common_terms) < 2:
+        return False, "low_quality_draft"
+    return True, "ok"
+
 def auto_ingest_memo_references(
     texts: Iterable[str],
     *,
     data_root: str | Path,
+    content_info_dir: str | Path | None = None,
     channel_id: str = "",
     channel_name: str = "",
     ttl_hours_active: int = 24,
+    proposal_source: str = "auto_memo_link",
+    fallback_active_from: str = "",
+    url_name_hints: Mapping[str, str] | None = None,
     fetcher: Callable[[str], tuple[bool, str, str]] | None = None,
 ) -> dict[str, Any]:
     """Zero-touch ingest + auto-approve + conditional vocab sync for reference links in memos."""
@@ -1194,7 +1550,11 @@ def auto_ingest_memo_references(
     if not urls:
         return summary
 
-    store_dir = Path(data_root).expanduser().resolve() / "content_info"
+    store_dir = (
+        Path(content_info_dir).expanduser().resolve()
+        if content_info_dir is not None
+        else Path(data_root).expanduser().resolve() / "content_info"
+    )
     store = ContentInfoStore(store_dir)
     existing_cards = store.list_cards()
     by_url: dict[str, dict[str, Any]] = {}
@@ -1204,6 +1564,11 @@ def auto_ingest_memo_references(
                 norm = normalize_reference_url(src.get("url"))
                 if norm and norm not in by_url:
                     by_url[norm] = card
+
+    hints_map = {str(k): str(v) for k, v in (url_name_hints or {}).items() if k and v}
+    clean_fallback_from = str(fallback_active_from or "").strip()
+    if not re.fullmatch(r"20\d{2}-\d{2}-\d{2}", clean_fallback_from):
+        clean_fallback_from = ""
 
     for url in urls:
         norm = normalize_reference_url(url)
@@ -1223,8 +1588,13 @@ def auto_ingest_memo_references(
                     except Exception as exc:
                         _LOG.warning("auto vocab sync skipped for %s: %s", cid, exc)
                 continue
+        hint_name = str(hints_map.get(norm) or hints_map.get(url) or "").strip()
         try:
-            extracted = extract_content_card_draft(url=url, fetcher=fetcher)
+            extracted = extract_content_card_draft(
+                url=url,
+                canonical_name_hint=hint_name,
+                fetcher=fetcher,
+            )
         except Exception as exc:
             _LOG.warning("auto_ingest_memo_references failed for %s: %s", url, exc)
             summary["skipped"].append({"url": url, "reason": "extract_error"})
@@ -1232,8 +1602,27 @@ def auto_ingest_memo_references(
         if not extracted.get("ok"):
             summary["skipped"].append({"url": url, "reason": str(extracted.get("reason") or "fetch_unavailable")})
             continue
+        draft_payload = dict(extracted["draft"])
+        if clean_fallback_from and not draft_payload.get("active_from"):
+            draft_payload["active_from"] = clean_fallback_from
+            if draft_payload.get("activity_kind") in ("", "general"):
+                re_kind = infer_dayline_activity_kind(
+                    str(draft_payload.get("description") or ""),
+                    draft_payload,
+                )
+                if re_kind in {"server", "tournament", "collab"}:
+                    draft_payload["activity_kind"] = re_kind
+                    draft_payload["activity_id"] = make_dayline_activity_id(
+                        draft_payload.get("canonical_name") or "",
+                        draft_payload.get("aliases") or [],
+                        re_kind,
+                    )
+        qual_ok, qual_reason = is_auto_approvable_content_draft(draft_payload)
+        if not qual_ok:
+            summary["skipped"].append({"url": url, "reason": qual_reason})
+            continue
         try:
-            saved = store.upsert_auto_approved(extracted["draft"], source_url=url, proposal_source="auto_memo_link")
+            saved = store.upsert_auto_approved(draft_payload, source_url=url, proposal_source=proposal_source)
         except Exception as exc:
             _LOG.warning("upsert_auto_approved failed for %s: %s", url, exc)
             summary["skipped"].append({"url": url, "reason": "save_error"})

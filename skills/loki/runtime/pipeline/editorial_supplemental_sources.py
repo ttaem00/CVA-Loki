@@ -474,7 +474,7 @@ def _format_card_projection(
         "canonical_name": canonical_name,
         "display_name": str(sanitized_payload.get("display_name") or derive_display_name(canonical_name, aliases)),
         "aliases": aliases,
-        "content_type": str(sanitized_payload.get("content_type") or ""),
+        "content_type": str(sanitized_payload.get("content_type") or sanitized_payload.get("type") or ""),
         "activity_kind": str(sanitized_payload.get("activity_kind") or ""),
         "activity_id": str(sanitized_payload.get("activity_id") or ""),
         "source_url": source_url,
@@ -642,9 +642,10 @@ def build_content_context(
     pinned_card_ids: Iterable[str] = (),
     work_dir: str | Path | None = None,
     data_root: str | Path | None = None,
+    content_info_dir: str | Path | None = None,
 ) -> dict | None:
     """Build bounded content-context projection when matching approved cards or content_pack exist."""
-    from .config import runtime_data_root
+    from .config import runtime_data_path
     from .content_info import ContentInfoStore, MIN_REPEATED_MENTIONS, _bounded_joined_text, normalize_name
 
     texts: list[str] = []
@@ -677,8 +678,11 @@ def build_content_context(
             cards.append(pack_card)
 
     if len(cards) < MAX_CONTENT_CARDS and (corpus or repeated_corpus or pinned_list):
-        root = native_path(data_root) if data_root is not None else runtime_data_root()
-        store_dir = root / "content_info"
+        if content_info_dir is not None:
+            store_dir = native_path(content_info_dir)
+        else:
+            root = native_path(data_root) if data_root is not None else runtime_data_path("data")
+            store_dir = root / "content_info"
         if (store_dir / "cards.json").is_file():
             store = ContentInfoStore(store_dir)
             matches = store.match_approved(
