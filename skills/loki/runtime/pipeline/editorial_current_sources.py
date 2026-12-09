@@ -499,7 +499,7 @@ def assert_snapshot_sources(saved, assets, bundle, world_assets):
     if signature(expected) != signature(actual):
         raise ValueError('current_conversation_snapshot_support_changed')
 
-def prepare_sources(*, service, source_dir, vod, base_path, chunks, comment_source_dir=None):
+def prepare_sources(*, service, source_dir, vod, base_path, chunks, comment_source_dir=None, data_dir=None):
     from .evidence_world.records import chat_analysis_rows
     from .chat_analyzer import find_edit_points
     from .chat_semantic_sampler import sample_semantic_chat_rows_with_stats
@@ -591,17 +591,18 @@ def prepare_sources(*, service, source_dir, vod, base_path, chunks, comment_sour
                 )
             except (OSError, ValueError, UnicodeError):
                 live_memo_texts = []
+    from .config import runtime_data_path
+    effective_data_dir = native_path(data_dir).resolve() if data_dir else runtime_data_path('data')
     pinned_card_ids: list[str] = []
     memo_ingest_inputs = [
         supplemental.get('manager_context') or '',
         *live_memo_texts,
     ]
     if any(memo_ingest_inputs) and not os.environ.get('LOKI_WORKSPACE'):
-        from .config import runtime_data_root
         from .content_info_ingest import auto_ingest_memo_references
         auto_res = auto_ingest_memo_references(
             memo_ingest_inputs,
-            data_root=runtime_data_root(),
+            data_root=effective_data_dir,
             channel_id=getattr(vod, 'channel_id', '') or '',
             channel_name=getattr(vod, 'channel_name', '') or '',
         )
@@ -619,14 +620,14 @@ def prepare_sources(*, service, source_dir, vod, base_path, chunks, comment_sour
         transcript_texts=[*chunk_texts, *chat_sample],
         pinned_card_ids=pinned_card_ids,
         work_dir=source_dir,
+        data_root=effective_data_dir,
     )
     if content_ctx is not None:
         packet['content_context'] = content_ctx
         store_cards = [row for row in content_ctx['cards'] if row.get('source_kind') == 'content_info_store']
         if store_cards:
-            from .config import runtime_data_root
             from .content_info import ContentInfoStore
-            ContentInfoStore(runtime_data_root() / 'content_info').record_usage(store_cards, video_no=video)
+            ContentInfoStore(effective_data_dir / 'content_info').record_usage(store_cards, video_no=video)
     report = dict(chats=chats, signal_highlights=signals,
                   user_clips=asdict(clips) if clips is not None else None,
                   audio_reaction_metadata=audio,

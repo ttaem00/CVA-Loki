@@ -890,7 +890,7 @@
     {
       "module": "pipeline.collaboration_stage",
       "source_path": "pipeline/collaboration_stage.py",
-      "source_sha256": "0ef28b97225679ef15225c15eab08174ddf89824f50221c06d640b70c7e1eeb8",
+      "source_sha256": "b8c9c45ecb7f98b72a15f7187a88eee06eb8a9c47240c0919e7d622b2acb173f",
       "symbols": [
         "finish_report_collaboration",
         "read_report_collaboration",
@@ -926,10 +926,10 @@
         "supports_collaboration_stage",
         "validate_collaboration_periods"
       ],
-      "export_sha256": "d98f0716d5ad8a8dbb3971548c954e029224a94f8dc19d43dc164914889c7aeb",
+      "export_sha256": "805471ccc32f922da196bc635b5a775ea6ffabacb22211c8b65ae2df25bb47db",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "ca455a86b58fd7fb4d04fa98fea47dc393de6e9c7266a55952da6464f38adefd",
+      "extracted_sha256": "8ec7076a96dd1a9fd222057492fb72704e7c15939b4ea17af7167e3136210e31",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -1052,6 +1052,7 @@
         "get_cookies",
         "load_config",
         "normalize_summary_pipeline_version",
+        "runtime_data_path",
         "runtime_data_root",
         "summary_pipeline_manager_label",
         "summary_pipeline_release_identity"
@@ -1087,14 +1088,14 @@
           "exported": "from pipeline.loki_version_policy import normalize_pipeline as _normalize_loki_pipeline, pipeline_identity as _loki_identity, pipeline_label as _loki_label, pipelines_for as _loki_pipelines"
         }
       ],
-      "upstream_sha256": "1bc17a66851b629561160b07be1034b075aea7c11c1dc4f58c85278f83378e20",
+      "upstream_sha256": "f0eb5748b3817ddbde71e469a37730fee173c586b29dbd2e8bd2070bd140caf1",
       "extracted_sha256": "95800099d5e3a361b53956600dbb158402c99c9cf15c46e621a2bd2d2429d11e",
       "export_policy": "public-commentary-v1"
     },
     {
       "module": "pipeline.content_info",
       "source_path": "pipeline/content_info.py",
-      "source_sha256": "76a1787ca63845f3bcb64b2a0ce3d79431b787292d68164ea6eedef55bd7eb7d",
+      "source_sha256": "482c1ca02773a694531ba9ece1b4e3c10c158fbb460b8fe1e17b7b7e59827387",
       "symbols": [
         "ContentInfoStore",
         "MIN_REPEATED_MENTIONS",
@@ -1129,6 +1130,7 @@
         "STATUS_DRAFT",
         "STORE_FILENAME",
         "VALID_ACTIVITY_KINDS",
+        "_GENERIC_SUBPAGE_LEAVES",
         "_KO_CASE_SUFFIX",
         "_assert_expected_updated_at",
         "_bounded_joined_text",
@@ -1158,6 +1160,7 @@
         "re",
         "sys",
         "time",
+        "timedelta",
         "timezone",
         "unicodedata",
         "unquote",
@@ -1165,16 +1168,16 @@
         "uuid",
         "wraps"
       ],
-      "export_sha256": "353adf7ce06848c60fbc07ee178c6b9850c6219ef7071ed55362e8d26e51bc6a",
+      "export_sha256": "9bf3418eb3a7143a7b5b3bb392419eb285766ef2b2381f5026d6b3a9f6f3b47e",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "97db18b33744140d19c3ede35b46ebf3eaac56c556d941d89cf57cd08d220fa9",
+      "extracted_sha256": "a591f0199b4784e389429c6c40179b6fc63ac72f12dbc65377a2707b64f8af8e",
       "export_policy": "public-commentary-v1"
     },
     {
       "module": "pipeline.content_info_ingest",
       "source_path": "pipeline/content_info_ingest.py",
-      "source_sha256": "0d5fec0d3b140d59e6ea012c8060a42fb9fb91abf0d01a5269d923a3ce55f6d7",
+      "source_sha256": "dcb6bca93462ec827c1429c76b3c27397751273e108062328296d1df6a54fe65",
       "symbols": [
         "auto_ingest_memo_references",
         "extract_content_card_draft",
@@ -1188,25 +1191,35 @@
         "ContentInfoStore",
         "HTTPRedirectHandler",
         "Iterable",
+        "Mapping",
         "Path",
+        "ProxyHandler",
         "Request",
         "STATUS_APPROVED",
         "STATUS_DISABLED",
+        "_ACCESS_WALL_MARKER_RE",
         "_CLOUDFLARE_MARKER_RE",
         "_COLLAB_CLASS_RE",
         "_DATE_RANGE_RE",
         "_EXCLUDED_HTTP_HOSTS",
         "_EXCLUDED_MEMO_HOSTS",
         "_FOOTNOTE_RE",
+        "_GENERIC_TERM_HEADINGS",
         "_HTML_TAG_RE",
+        "_INFOBOX_PAIR_LABELS",
+        "_INFOBOX_SKIP_VALUES",
         "_KO_DATE_RANGE_RE",
+        "_KO_TIMESTAMP_RE",
         "_KST",
         "_LOG",
+        "_LOW_QUALITY_AUTO_TITLES",
         "_MEDIA_EXT_RE",
         "_PARTICIPANT_DASH_RE",
         "_PARTICIPANT_PAREN_RE",
         "_PARTICIPANT_PIPE_RE",
         "_PROMPT_INJECTION_RE",
+        "_PROSE_PARTICLE_START_RE",
+        "_RAW_BLOCK_TITLES",
         "_REAL_NAME_LINE_RE",
         "_REFERENCE_HOST_SUFFIXES",
         "_REFERENCE_LINE_CUE_RE",
@@ -1220,6 +1233,7 @@
         "_STANDALONE_SENSITIVE_HEADER_RE",
         "_STRUCTURAL_SAFE_LINE_RE",
         "_SafeRedirectHandler",
+        "_TABLE_NOISE_LINES",
         "_TOURNAMENT_CLASS_RE",
         "_URL_RE",
         "_VOCAB_SYNC_LOCK",
@@ -1230,6 +1244,7 @@
         "_card_fresh_within_ttl",
         "_classify_section_heading",
         "_clean_text_lines",
+        "_coalesce_broken_wiki_lines",
         "_detect_table_delimiter",
         "_extract_fields_from_lines",
         "_fetch_host_bridge_reference",
@@ -1240,6 +1255,7 @@
         "_parse_date_range",
         "_parse_list_items",
         "_parse_name_csv",
+        "_split_compound_term_heading",
         "_split_title_and_alias",
         "_today_kst",
         "_valid_iso_date",
@@ -1256,6 +1272,7 @@
         "importlib",
         "infer_dayline_activity_kind",
         "ipaddress",
+        "is_auto_approvable_content_draft",
         "json",
         "logging",
         "make_dayline_activity_id",
@@ -1272,13 +1289,17 @@
         "timezone",
         "unicodedata",
         "unquote",
-        "urlopen",
         "urlparse"
       ],
-      "export_sha256": "ac7041c69342dd272b6152537e3dbc7f7054602ba326e66f9fde5fe6e72696cf",
+      "export_sha256": "f00ead19e9d3ff53f7b684bc54c70731e1d4631bd1a26cbfadcba1d4fb822342",
       "overlay": false,
-      "trimmed_imports": [],
-      "extracted_sha256": "ea903fed7e08920eadb292812d481fda71751adb9c1d2eac034518f00d1b62ad",
+      "trimmed_imports": [
+        {
+          "line": 21,
+          "exported": "from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener"
+        }
+      ],
+      "extracted_sha256": "6ec7fa126f6fd5967530bc168b4a48c70bc3b78c85ea581a3260464c022ca2e6",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -2012,7 +2033,7 @@
     {
       "module": "pipeline.editorial_candidate_budget",
       "source_path": "pipeline/editorial_candidate_budget.py",
-      "source_sha256": "c00dec9eacaeb9ab31a43ae4ff0771457b62e6b9f6c8944f422426ad5293b93b",
+      "source_sha256": "f9ed38c953d1c1c335dbe39c37aab09a982421f218a5327aec609e4138bd17fa",
       "symbols": [
         "REPORTED_USAGE_STOP"
       ],
@@ -2119,7 +2140,7 @@
     {
       "module": "pipeline.editorial_current_conversation",
       "source_path": "pipeline/editorial_current_conversation.py",
-      "source_sha256": "445e97bb4a697943d9fbf3e4c2b7caa207f0acf74802685c5fae6e7ddfc49000",
+      "source_sha256": "56a3b9ef82a7c2673b308873b638095f6d5e0d10b63fde3cc0603ec772586d08",
       "symbols": [
         "cli_result_json",
         "continuation",
@@ -2195,16 +2216,16 @@
         "time",
         "uses_loki_308_profile"
       ],
-      "export_sha256": "339e2e7cb6b2e2e32d6139f1d14e712f6b207d9d740e17750d906b4fb942bec5",
+      "export_sha256": "17e4d0cfcf766560c61d0c9359839b22298fec18f3348c47047ed9419fd3d348",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "06440721df8a6c42f374fed15607af9d78476ed9f73f633961564363ad850370",
+      "extracted_sha256": "17700a52ef64effebb022c6913374581d51b6a93f90b8c2d2eb7659a1fd129cc",
       "export_policy": "public-commentary-v1"
     },
     {
       "module": "pipeline.editorial_current_sources",
       "source_path": "pipeline/editorial_current_sources.py",
-      "source_sha256": "a78a023c01e8f285d467e15198efd69bec460653050e0b7679e2dafdafbf613d",
+      "source_sha256": "e112ffc3760a97c5217b14704b6dbc2fedd6f4d2109ee4f1a16ab71256b80193",
       "symbols": [
         "EXECUTION_MODES",
         "MODE_DEFAULT_AUTHORING_MINUTES",
@@ -2240,10 +2261,10 @@
         "report_kwargs",
         "should_use_cached_only_navigation"
       ],
-      "export_sha256": "ceb58642117f9d8247c17c4bef9e4f02a965820512697cd09580811d02f6357f",
+      "export_sha256": "be007895862a4f927b27818bbaf6e177d435aaad3208af47a79d2955f2deb91b",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "c47cd6133a0a3e6b21b85a7c29687bec823b12adf44bf1b5896e2653b92c305f",
+      "extracted_sha256": "72cfb2ba7b127f645f5f61fc7a52622ff2b69e04ac750b6933d4094c575c7052",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -3087,7 +3108,7 @@
     {
       "module": "pipeline.editorial_supplemental_sources",
       "source_path": "pipeline/editorial_supplemental_sources.py",
-      "source_sha256": "4fc69a795c179402b8d1379bc14109e7be7e68942d75c0dcd659beb91d4d2cda",
+      "source_sha256": "7fb5b5e4e7b6f2fff47996bd481edc32c499d3352dec64d642ee38e471fe7364",
       "symbols": [
         "CONFIG_KEY",
         "PRODUCTION_PROFILE",
@@ -3134,10 +3155,10 @@
         "validate_supplemental_context",
         "validate_supplemental_sources"
       ],
-      "export_sha256": "c28ccaedfef1f439b8db62880043cc289feb94aa0c8736997a9164621a9ebc11",
+      "export_sha256": "5029d3b09479cad8b23fbc08ab873c0f249d73fbbf0c3a5614b6092bbdbeb21a",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "59c0569556dc8e89c26ae83cf55c3dca1a3cc004ac785cd981b36a6338cc7328",
+      "extracted_sha256": "9f8cb542e3dd2f5f8750783bc3e11dbefc57fafd8177a7f45496cff842ef08f3",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -4755,7 +4776,7 @@
     {
       "module": "pipeline.loki_version_policy",
       "source_path": "pipeline/loki_version_policy.py",
-      "source_sha256": "309b50ccad14830af3c54a93d249e3dfa1c83a2dc32808ee1bd04d08c7ae5667",
+      "source_sha256": "c1369cbfd01fc53ce8bb3630aa2c5fb30836bb3eb72ae6402517584de877e4c3",
       "symbols": [
         "current_pipeline",
         "new_job_defaults",
@@ -4783,10 +4804,10 @@
         "uses_loki_308_profile",
         "uses_loki_saved_html_presentation"
       ],
-      "export_sha256": "d1a55fef9b62f17e24f9a0e27976db3201403a2dd8ed0cf2909b34f255d95709",
+      "export_sha256": "adb6002a347fbbf96f03229e1da23400fb897a3d80e5ca4d70451dcaa05a7856",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "d1a55fef9b62f17e24f9a0e27976db3201403a2dd8ed0cf2909b34f255d95709",
+      "extracted_sha256": "adb6002a347fbbf96f03229e1da23400fb897a3d80e5ca4d70451dcaa05a7856",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -5579,7 +5600,7 @@
       "export_sha256": "03e766f2fbc2617b8506486c44a2c8d5e717c516bc5ac3a864ac2f42826a339f",
       "overlay": true,
       "trimmed_imports": [],
-      "upstream_sha256": "b0e88a697e7c4584c8186e0063524ef7ed582af09b3b1853ab06be5f996a43fd",
+      "upstream_sha256": "b3e74001fbd245de555e5cb472362053909c22d41df93379a2b8f12ceebbcc93",
       "extracted_sha256": "03e766f2fbc2617b8506486c44a2c8d5e717c516bc5ac3a864ac2f42826a339f",
       "export_policy": "public-commentary-v1"
     },
@@ -9297,8 +9318,8 @@
     },
     {
       "source_path": "vendor/chat-analyze-engine/config/loki_versions.json",
-      "source_sha256": "ccf7d24af33ec4ed3f32831910ca059cd6e0336bd09e37234b8e114584940288",
-      "export_sha256": "ccf7d24af33ec4ed3f32831910ca059cd6e0336bd09e37234b8e114584940288"
+      "source_sha256": "bb5af684abd1e8f2959379e9f32badbee15bd5e32dc4601fb83aa03014d408fc",
+      "export_sha256": "bb5af684abd1e8f2959379e9f32badbee15bd5e32dc4601fb83aa03014d408fc"
     },
     {
       "source_path": "vendor/loki-page-template/provenance.json",
@@ -9771,6 +9792,6 @@
     "yt_dlp",
     "zlib"
   ],
-  "source_commit": "a45eba4564f6dff2a5fc446c72147912b9553cc0",
-  "version": "3.0.9.3"
+  "source_commit": "2363797ca229b385b7b58f1ca5cfa3103a91bbe2",
+  "version": "3.0.9.4"
 }

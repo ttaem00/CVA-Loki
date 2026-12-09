@@ -1,5 +1,11 @@
 # 변경 기록
 
+## 3.0.9.4
+
+- **콘텐츠 정보 카드 품질 가드 & 카페 공식 링크 무개입 연동**: 로그인 안내·404·빈 껍데기(`새 콘텐츠`)·상점/단축 URL이 `content_cards.json`이나 용어집에 저장·오염되지 않도록 자동 승인 품질 게이트(`is_auto_approvable_content_draft`)와 호스트 필터를 추가했고, 일정 제안 직후 공식 URL·안내 링크를 무개입 수집하는 `auto_ingest_cafe_references`를 연결했습니다.
+- **나무위키 줄바꿈·깊은 목차 파싱 및 카드 최신화 보강**: 다단 표·줄바꿈이 섞인 나무위키 본문(`_coalesce_broken_wiki_lines`)과 재수집 시 기존 `description`·`aliases` 갱신 일관성을 강화해 `CVA-Dayline v1.1.5`와 0-LLM으로 동기화됩니다.
+- 새 작업의 `latest`는 `3.0.9.4`(`loki_3_0_9_4`)를 선택하며, 기존 `3.0.9.3` 이하 작업의 구체 버전·원자료·응답·예산·공개 태그는 그대로 유지합니다.
+
 ## 3.0.9.3
 
 - **제로터치 콘텐츠 정보 카드 (`content_cards.json` · Chrome CDP 격리 읽기)**: 나무위키·공식 가이드 공개 링크를 방송 메모/컨텍스트에 붙여넣기만 하면 직접 HTTP 시도 후 필요 시 쿠키·저장소가 분리된 로컬 Chrome 임시 컨텍스트로 공개 본문 텍스트만 자동 추출하고(CAPTCHA/Turnstile 감지 시 즉시 중단), 개인정보·인젝션 문구를 제거한 뒤 자동 분류·승인(`content_cards.json`, 24시간 TTL 재사용)하여 작성자 입력 `content_context`와 보고서 `content_cards_used`에 연결합니다.
