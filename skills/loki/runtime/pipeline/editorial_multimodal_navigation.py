@@ -627,8 +627,15 @@ def _decode_window(media, window, folder, deadline):
         frames=frames, video=dict(path=str(video_path), sha256=file_hash(video_path), fps=1,
             frames=len(video), audio_track_embedded=False))
 
+def _contained_cache_path(path):
+    from loki import contained
+    from .runtime_root import runtime_data_root
+
+    return contained(runtime_data_root(), path)
+
 def build_local_cache(*, source, evidence_catalog, world_revision, media_ref, questions, windows, originals,
-        output_root, model_ref, sdk_root, device='auto', cpu_threads=4, max_seconds=600, max_memory_bytes=12_000_000_000):
+        output_root, model_ref, sdk_root, device='auto', cpu_threads=4, max_seconds=600, max_memory_bytes=12_000_000_000,
+        cache_root=None):
     """Encode only explicitly selected new-job windows on CPU with existing assets.
 
     The output directory must not exist. Calling this opt-in function is the only
@@ -672,6 +679,7 @@ def build_local_cache(*, source, evidence_catalog, world_revision, media_ref, qu
                 and t[0] < w["start"] + w["duration"] and t[1] > w["start"] for r in w["members"]):
             _fail("local_window_clock_anchor")
     root = native_path(output_root).resolve()
+    shared_cache = _contained_cache_path(cache_root) if cache_root is not None else None
     if root.exists():
         _fail("local_new_output_required")
     assert_asset_fresh(AssetBinding(**source["asset"]))
@@ -731,11 +739,13 @@ def build_local_cache(*, source, evidence_catalog, world_revision, media_ref, qu
             from .config import runtime_data_root
 
 
-            shared_root=native_path(runtime_data_root())/'work'/str(source['asset']['video_no'])/'embedding-index'
+            shared_root = (_contained_cache_path(shared_cache / 'embedding-index') if shared_cache is not None else
+                           native_path(runtime_data_root()) / 'work' / str(source['asset']['video_no']) / 'embedding-index')
+            query_root = _contained_cache_path(shared_cache / 'queries') if shared_cache is not None else query_cache_root()
             runtime=dict(model_ref=model_ref,sdk_root=sdk_root,limits=dict(cpu_threads=cpu_threads),device=device)
             documents,_=encode_cached([r['raw_text'] for r in originals],role='document',
                 root=shared_root,runtime=runtime,model=model_instance)
-            queries,_=encode_cached(questions,role='query',root=query_cache_root(),runtime=runtime,model=model_instance)
+            queries,_=encode_cached(questions,role='query',root=query_root,runtime=runtime,model=model_instance)
         else:
             documents=model_instance.encode_document([r['raw_text'] for r in originals],
                 normalize_embeddings=True,batch_size=2,show_progress_bar=False)
@@ -778,10 +788,11 @@ class LocalNavigationSession:
     Trusted caller supplies paths/assets. The semantic writer supplies only questions
     and VOD intervals. Persisted attempts survive repair turns and process restarts.
     """
-    def __init__(self, source, service, media_ref, runtime, root):
+    def __init__(self, source, service, media_ref, runtime, root, cache_root=None):
         self.source, self.service = deepcopy(source), service
         self.runtime = validate_local_runtime(runtime)
         self.root = native_path(root).resolve()
+        self.cache_root = _contained_cache_path(cache_root) if cache_root is not None else None
         if media_ref is not None and (not isinstance(media_ref, dict) or set(media_ref) != {'path', 'sha256'}
                 or not isinstance(media_ref['path'], str) or not media_ref['path'] or not _sha(media_ref['sha256'])):
             _fail('local_media_binding')
@@ -798,7 +809,8 @@ class LocalNavigationSession:
         self.binding = dict(schema='editorial.local-navigation-session.v1',
             source_id=service.source_id, world_revision=service.world_revision,
             source_revision=self.source['sha256'], stt_sha256=asset['bytes_sha256'],
-            clock_sha256=digest(asset['clock_authority']), media=self.media_ref, runtime=self.runtime)
+            clock_sha256=digest(asset['clock_authority']), media=self.media_ref, runtime=self.runtime,
+            **(dict(cache_root=str(self.cache_root)) if self.cache_root is not None else {}))
 
     def _state(self):
         path = self.root / 'state.json'
@@ -1089,7 +1101,8 @@ class LocalNavigationSession:
                     output_root=str(folder / 'cache'), model_ref=self.runtime['model_ref'], sdk_root=self.runtime['sdk_root'],
                     device=self.runtime['device'],
                     cpu_threads=limits['cpu_threads'], max_seconds=request_limit,
-                    max_memory_bytes=limits['max_memory_bytes'])
+                    max_memory_bytes=limits['max_memory_bytes'],
+                    **(dict(cache_root=str(self.cache_root)) if self.cache_root is not None else {}))
                 spec_path = folder / 'spec.json'
                 _write_new(spec_path, spec)
                 ref = run_local_spec(spec_path)

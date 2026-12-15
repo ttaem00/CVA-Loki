@@ -24,7 +24,7 @@ def _video_no_from_srt_path(srt_path: str | Path) -> str | None:
             return part
     return None
 
-def transcribe_video(video_path: str, progress_func=None, stall_sec: int=DEFAULT_STALL_SEC, timeout_sec: int=DEFAULT_TIMEOUT_SEC, initial_prompt_text: str | None=None, vad_prescan_workers: int | None=None, cancel_check=None, whisper_model: str='large-v3-turbo', speaker_turn_split_enabled: bool=True, nemotron_turns_enabled: bool=False, subtitle_profile=None, srt_output_path: str | None=None, chrome_stt_lang: str='ko-KR', chrome_stt_process_locally: bool=True, chrome_stt_cloud_fallback_enabled: bool=False, chrome_stt_quality_preference: str='conversation', chrome_stt_phrases: Iterable[object] | None=None, chrome_stt_timeout_sec: int=0) -> str:
+def transcribe_video(video_path: str, progress_func=None, stall_sec: int=DEFAULT_STALL_SEC, timeout_sec: int=DEFAULT_TIMEOUT_SEC, initial_prompt_text: str | None=None, vad_prescan_workers: int | None=None, cancel_check=None, whisper_model: str='large-v3-turbo', speaker_turn_split_enabled: bool=True, nemotron_turns_enabled: bool=False, subtitle_profile=None, srt_output_path: str | None=None, chrome_stt_lang: str='ko-KR', chrome_stt_process_locally: bool=True, chrome_stt_cloud_fallback_enabled: bool=False, chrome_stt_quality_preference: str='conversation', chrome_stt_phrases: Iterable[object] | None=None, chrome_stt_timeout_sec: int=0, *, nemotron_workspace=None) -> str:
     """비디오 → SRT.
 
     Args:
@@ -47,7 +47,7 @@ def transcribe_video(video_path: str, progress_func=None, stall_sec: int=DEFAULT
         RuntimeError("cancelled"): cancel_check 가 True 반환
         Exception: Whisper 내부 에러를 그대로 전달
     """
-    if whisper_model != 'large-v3-turbo' or nemotron_turns_enabled or subtitle_profile is not None:
+    if whisper_model != 'large-v3-turbo' or subtitle_profile is not None:
         raise ValueError('loki_only_pinned_local_whisper_is_installed')
     logger.info(f'자막 생성 시작: {video_path}')
     if srt_output_path is not None:
@@ -91,7 +91,7 @@ def transcribe_video(video_path: str, progress_func=None, stall_sec: int=DEFAULT
 
     def worker():
         try:
-            state['srt'] = run_caption_generation(files_info=files_info, is_split=False, log_func=log_func, progress_func=prog_func, initial_prompt_text=initial_prompt_text, vad_prescan_workers=vad_prescan_workers, stop_event=stop_event, whisper_model=whisper_model, speaker_turn_split_enabled=speaker_turn_split_enabled, nemotron_turns_enabled=nemotron_turns_enabled, speaker_reference_profile=subtitle_profile, srt_output_path=srt_output_path)
+            state['srt'] = run_caption_generation(files_info=files_info, is_split=False, log_func=log_func, progress_func=prog_func, initial_prompt_text=initial_prompt_text, vad_prescan_workers=vad_prescan_workers, stop_event=stop_event, whisper_model=whisper_model, speaker_turn_split_enabled=speaker_turn_split_enabled, nemotron_turns_enabled=nemotron_turns_enabled, speaker_reference_profile=subtitle_profile, srt_output_path=srt_output_path, nemotron_workspace=nemotron_workspace)
         except Exception as e:
             import traceback
             state['error'] = e
@@ -108,10 +108,14 @@ def transcribe_video(video_path: str, progress_func=None, stall_sec: int=DEFAULT
         if timeout_sec and elapsed > timeout_sec:
             msg = f'Whisper 전체 시간 초과: {elapsed:.0f}s > {timeout_sec}s'
             logger.error(msg)
+            if nemotron_turns_enabled:
+                stop_event.set()
             raise TimeoutError(msg)
         if stall_sec and progress_seen[0] and (idle > stall_sec):
             msg = f'Whisper 진행 정체: {idle:.0f}s 동안 청크 진행 없음 (>{stall_sec}s)'
             logger.error(msg)
+            if nemotron_turns_enabled:
+                stop_event.set()
             raise TimeoutError(msg)
         if cancel_check is not None:
             try:

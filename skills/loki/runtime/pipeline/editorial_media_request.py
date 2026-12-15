@@ -719,6 +719,7 @@ _CLOCK_DISPLAY_UNAVAILABLE = _DISPLAY_UNAVAILABLE | {"display_source_unverified"
 
 def _fill_highlight_images(highlights, session, selected_image_indexes, allow_missing_images):
     import base64
+    from dataclasses import replace
     from io import BytesIO
     from PIL import Image
     from .editorial_visual_input import automatic_frame_image, selected_frame_image
@@ -774,6 +775,8 @@ def _fill_highlight_images(highlights, session, selected_image_indexes, allow_mi
         row = result[index]
         original = row.get("image")
         if original is None:
+            if frame_ref is not None:
+                frames = {frame_ref: frames[frame_ref]}
             return automatic_frame_image(frames=frames, source_spans=row["source_spans"])
         for ref, frame in frames.items():
             if ((frame_ref is not None and ref != frame_ref)
@@ -788,6 +791,38 @@ def _fill_highlight_images(highlights, session, selected_image_indexes, allow_mi
                 continue
         return None
 
+    def near_black(image):
+        with Image.open(BytesIO(base64.b64decode(image["data_url"].split(",", 1)[1]))) as raster:
+            brightness = raster.convert("L").histogram()
+        return sum(brightness[:13]) >= .90 * sum(brightness)
+
+    def replace_dark_automatic(index, request, center, ref, frames, folder, bound_catalog):
+        initial = select_display_image(index, frames, ref)
+        if initial is None or not near_black(initial):
+            return None
+
+        span = next(span for span in result[index]["source_spans"]
+                    if span["start_sec"] <= center < span["end_sec"])
+        start, end = span["start_sec"], span["end_sec"]
+        for edge in (start, end):
+            distance = (edge - center) * 2 / 3
+            target = center + max(-15, min(15, distance))
+            rounded = round(target)
+            if start <= rounded < end and 0 < (rounded - center) * distance and abs(rounded - center) <= 15:
+                target = float(rounded)
+            if abs(target - center) < .125:
+                continue
+            nearby = replace(request, start_sec=target, duration_sec=min(1.0, end - target))
+            try:
+                new_ref, frame = _acquire_display_frame(nearby, target, bound_catalog, folder, session.cfg, display_source)
+                candidate = select_display_image(index, {new_ref: frame}, new_ref)
+                if candidate is not None and not near_black(candidate):
+                    frames[new_ref] = frame
+                    return dict(original_frame_ref=ref, replacement_frame_ref=new_ref)
+            except (MediaToolError, OSError, ValueError):
+                continue
+        return None
+
     def finish(index, path, body, outcome):
 
 
@@ -796,7 +831,8 @@ def _fill_highlight_images(highlights, session, selected_image_indexes, allow_mi
                 if ref.startswith("frame:") and ref in session.frames:
                     body["frames"].setdefault(ref, deepcopy(session.frames[ref]))
         original = result[index].get("image")
-        selected = select_display_image(index, body["frames"])
+        replacement = outcome.get("automatic_dark_frame_replacement") or {}
+        selected = select_display_image(index, body["frames"], replacement.get("replacement_frame_ref"))
         if original is not None:
             body["display_position_sec"] = original["source_sec"]
             selected = selected or original
@@ -827,7 +863,19 @@ def _fill_highlight_images(highlights, session, selected_image_indexes, allow_mi
             raise ValueError("editorial_media_receipt_binding_changed")
         frames = {**session.frames, **body["frames"]}
         if original is None:
-            selected = select_display_image(index, frames)
+            replacement = body.get("automatic_dark_frame_replacement") or {}
+            ref = replacement.get("replacement_frame_ref")
+            if ref is not None:
+                center_ref = replacement.get("original_frame_ref")
+                if ref not in body["frames"] or center_ref not in body["frames"]:
+                    raise ValueError("editorial_media_receipt_binding_changed")
+                alternate = body["frames"][ref]
+                positions = (body["frames"][center_ref]["source_sec"],
+                             alternate["source_sec"], alternate["media"]["decoded_source_sec"])
+                if not any(span["start_sec"] <= min(positions) and max(positions) < span["end_sec"]
+                           for span in spans):
+                    ref = center_ref
+            selected = select_display_image(index, frames, ref)
         else:
             selected_frame_image(original, frames=frames, source_spans=spans)
             frame_ref = body["display_frame_ref"]
@@ -958,9 +1006,14 @@ def _fill_highlight_images(highlights, session, selected_image_indexes, allow_mi
                     frames = {fallback["frame_ref"]: deepcopy(session.frames[fallback["frame_ref"]])} if fallback else {}
                     if proof is not None:
                         try:
+                            bound_catalog = {**catalog, "display_clock": proof}
                             ref, frame = _acquire_display_frame(request, center,
-                                {**catalog, "display_clock": proof}, folder, session.cfg, display_source)
+                                bound_catalog, folder, session.cfg, display_source)
                             frames[ref] = frame
+                            if original is None:
+                                replacement = replace_dark_automatic(index, request, center, ref, frames, folder, bound_catalog)
+                                if replacement is not None:
+                                    outcome["automatic_dark_frame_replacement"] = replacement
                         except MediaToolError as exc:
                             error = exc.code
                         except (OSError, ValueError):

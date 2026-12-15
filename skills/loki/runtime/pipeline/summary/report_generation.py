@@ -2,6 +2,8 @@
 
 import hashlib
 
+import json
+
 import logging
 
 import os
@@ -470,7 +472,23 @@ def _commit_generated_report_artifacts(
 
     if announce_proposal_source:
         from ..vod_proposals import source_ready
-        source_ready(vod_info, "summary", meta_path)
+        try:
+            raw = Path(meta_path).read_bytes()
+            family = json.loads(raw)["report_artifact_family"]
+            if family["generation_id"] != generation_id:
+                logger.warning("post-summary handoff superseded by a later report generation")
+                return md_path, html_path, meta_path
+            revision = hashlib.sha256(raw).hexdigest()
+            result = source_ready(vod_info, "summary", meta_path, expected_revision=revision)
+            if isinstance(result, dict) and result.get("status") == "superseded":
+                logger.warning("post-summary handoff superseded by a later revision")
+                return md_path, html_path, meta_path
+            from ..content_info_ingest import auto_ingest_post_summary_content_card
+            card = auto_ingest_post_summary_content_card(meta_path, expected_revision=revision)
+            if card.get("action") == "summary_revision_changed":
+                logger.warning("post-summary content card superseded by a later report revision")
+        except Exception:
+            logger.warning("post-summary handoff or content card sync unavailable", exc_info=True)
     return md_path, html_path, meta_path
 
 def _highlight_peak_evidence_metadata(highlight: dict[str, Any]) -> dict[str, Any]:
@@ -506,6 +524,19 @@ def vod_report_run_id(vod_info, *, artifact_discriminator: str = "") -> str:
         date = datetime.now(KST)
     return stable_artifact_key(str(vod_info.video_no), date.strftime("%Y%m%d"),
                                discriminator=artifact_discriminator)
+
+def _report_index_work_dir(work_dir, output_dir, video_no):
+
+
+    job = os.environ.get("CHZZ_LOKI_QUEUE_AUTHOR_JOB")
+    if not work_dir or not job or not re.fullmatch(r"[0-9a-f]{32}", job):
+        return work_dir
+    work = Path(work_dir)
+    expected = work / str(video_no) / "current-conversation" / job / "report"
+    if (work.name == "work" and work.parent.name == job and work.parent.parent.name == "lw"
+            and work.parent.parent.parent.name == ".runtime" and Path(output_dir) == expected):
+        return None
+    return work_dir
 
 def generate_reports(
     summary: str,
@@ -1081,7 +1112,7 @@ def generate_reports(
         summary_source_manifest=summary_source_manifest,
         producer_code_version=producer_code_version,
         summary_local_vector_index=summary_local_vector_index,
-        work_dir=work_dir,
+        work_dir=_report_index_work_dir(work_dir, output_dir, vod_info.video_no),
         announce_proposal_source=announce_proposal_source,
         collaboration_evidence=collaboration_evidence,
     )

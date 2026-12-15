@@ -69,41 +69,161 @@ class _QueuedSummaryGeneration:
     source_revision: str
     source_sha256: str
     requested_at_ms: int
+    comparison_budget: tuple[tuple[str, int | str], ...] | None = None
+    comparison_retry: tuple[tuple[str, int | float | str], ...] | None = None
+    comparison_fresh: tuple[tuple[str, int | float | str], ...] | None = None
+    continuation: dict | None = None
 
-def _queued_summary_generation(folder, generation_id, *, read_committed=False):
+    @property
+    def continuation_id(self):
+        return self.continuation["id"] if self.continuation else None
+
+    @property
+    def page_stem(self):
+        suffix = f"-continue-{self.continuation_id}" if self.continuation else ""
+        return f"vod-final-page-{self.id}{suffix}"
+
+def _open_summary_control(path, encoding="utf-8"):
+    if os.name == "nt":
+
+        from .maintenance_status_file import _open_windows_reader
+
+        return _open_windows_reader(path, encoding)
+    return path.open(encoding=encoding)
+
+def _queued_summary_job(folder, generation_id):
     if not isinstance(generation_id, str) or not re.fullmatch(r"[a-f0-9]{32}", generation_id):
         raise ValueError("finalize_queued_generation_invalid")
     path = local_file(folder, "vod-summary-queue.json")
     if not path.is_file() or path.stat().st_size > 2_000_000:
         raise ValueError("finalize_queued_generation_invalid")
-    queue = json.loads(path.read_bytes())
+    with _open_summary_control(path, "utf-8-sig") as stream:
+        queue = json.load(stream)
     if (not isinstance(queue, dict) or type(queue.get("version")) is not int or queue["version"] != 1
             or not isinstance(queue.get("jobs"), list)):
         raise ValueError("finalize_queued_generation_invalid")
     matches = [job for job in queue["jobs"] if isinstance(job, dict) and job.get("id") == generation_id]
     if len(matches) != 1:
         raise ValueError("finalize_queued_generation_invalid")
-    job = matches[0]
-    if (job.get("state") != "running" or job.get("archive") != folder.name
+    return queue, matches[0]
+
+def _held_comparison_parent(queue, job):
+    return (job.get("kind") == "privateComparison" and len(queue["jobs"]) == 1
+            and not {"retry", "fresh"} & job.keys() and job.get("parentVersion") == job.get("targetVersion")
+            and job.get("parentGenerationId") == "held-" + str(job.get("parentPageSha256")))
+
+def _queued_summary_generation(folder, generation_id, *, read_committed=False, continuation_id=None,
+                               completed_recovery=False):
+    queue, job = _queued_summary_job(folder, generation_id)
+    comparison = job.get("kind") == "privateComparison"
+    attempt = job.get("continuation")
+    continuation_proof = None
+    if continuation_id is not None:
+        from .evidence_world.contracts import digest
+
+        continuation_proof = attempt.get("proof") if isinstance(attempt, dict) else None
+        if (job.get("state") != "held" or not isinstance(continuation_proof, dict)
+                or not isinstance(continuation_id, str) or not re.fullmatch(r"[a-f0-9]{32}", continuation_id)
+                or continuation_id != continuation_proof.get("id")
+                or continuation_id != digest({k: v for k, v in continuation_proof.items() if k != "id"})[:32]):
+            raise ValueError("finalize_queued_generation_invalid")
+    elif attempt is not None:
+        raise ValueError("finalize_queued_generation_invalid")
+    current = attempt if continuation_proof else job
+    if ("kind" in job and not comparison) or (not comparison and {"authorBudget", "retry", "fresh"} & job.keys()):
+        raise ValueError("finalize_queued_generation_invalid")
+    budget = None
+    if comparison:
+        from .loki_skill_queue import validated_writer_budget
+
+        budget = tuple(sorted(validated_writer_budget(job.get("authorBudget")).items()))
+
+
+    held_parent = _held_comparison_parent(queue, job)
+    if comparison and "continuation" in job:
+        if (not held_parent or not continuation_proof or "stopRequestedAtMs" in job
+                or job.get("reason") != "finalize_normal_pipeline_held"
+                or continuation_proof.get("original_budget") != dict(budget)
+                or not re.fullmatch(r"[a-f0-9]{64}", str(continuation_proof.get("mailbox_sha256", "")))
+                or continuation_proof.get("deadline_unix") != continuation_proof.get("original_deadline_unix")
+                or type(continuation_proof.get("deadline_unix")) not in (int, float)
+                or type(current.get("requestedAtMs")) is not int or type(job.get("requestedAtMs")) is not int
+                or not job["requestedAtMs"] <= current["requestedAtMs"] < continuation_proof["deadline_unix"] * 1000):
+            raise ValueError("finalize_queued_generation_invalid")
+    if (current.get("state") != ("completed" if completed_recovery else "running")
+            or completed_recovery and not held_parent or job.get("archive") != folder.name
             or not all(isinstance(job.get(key), str) for key in _QUEUED_GENERATION_FIELDS[:-1])
             or not re.fullmatch(r"[1-9]\d{0,11}", job["videoNo"])
             or job["parentVersion"] not in SUMMARY_VERSIONS or job["targetVersion"] not in FULL_AUTHOR_PIPELINES
-            or job["parentVersion"] == job["targetVersion"]
-            or not re.fullmatch(r"\d{8}T\d{12}Z-[a-f0-9]{12}", job["parentGenerationId"])
+            or not comparison and job["parentVersion"] == job["targetVersion"]
+            or not held_parent and not re.fullmatch(r"\d{8}T\d{12}Z-[a-f0-9]{12}", job["parentGenerationId"])
             or any(not re.fullmatch(r"[a-f0-9]{64}", job[key])
                    for key in ("parentPageSha256", "sourceRevision", "sourceSha256"))
             or type(job.get("requestedAtMs")) is not int or not 0 < job["requestedAtMs"] < 2**53):
         raise ValueError("finalize_queued_generation_invalid")
     identity = "\n".join((job["archive"], job["parentPageSha256"], job["targetVersion"]))
+    if comparison:
+        identity += "\nprivateComparison"
+    retry = job.get("retry")
+    if "retry" in job:
+        predispatch = isinstance(retry, dict) and "reservationSha256" in retry
+        proof_key = "reservationSha256" if predispatch else "hostResultSha256"
+        if (not isinstance(retry, dict)
+                or set(retry) != {"previousQueueId", "hostRequestId", proof_key, "deadlineUnix"}
+                or any(not isinstance(retry[key], str) or not re.fullmatch(pattern, retry[key])
+                       for key, pattern in (("previousQueueId", r"[a-f0-9]{32}"),
+                                            ("hostRequestId", r"[a-f0-9]{32}"),
+                                            (proof_key, r"[a-f0-9]{64}")))
+                or type(retry["deadlineUnix"]) not in (int, float) or not 0 < retry["deadlineUnix"] < 2**53):
+            raise ValueError("finalize_queued_generation_invalid")
+        index = queue["jobs"].index(job)
+        previous = queue["jobs"][index - 1] if index else None
+        if (not isinstance(previous, dict) or previous.get("id") != retry["previousQueueId"]
+                or predispatch and index != len(queue["jobs"]) - 1
+                or previous.get("kind") != "privateComparison" or "retry" in previous
+                or previous.get("state") != "held" or previous.get("reason") != "finalize_normal_pipeline_held"
+                or "stopRequestedAtMs" in previous or previous.get("authorBudget") != job["authorBudget"]
+                or any(previous.get(key) != job[key] for key in _QUEUED_GENERATION_FIELDS[1:-1])
+                or len([item for item in queue["jobs"] if isinstance(item, dict) and isinstance(item.get("retry"), dict)
+                        and item["retry"].get("previousQueueId") == retry["previousQueueId"]]) != 1):
+            raise ValueError("finalize_queued_generation_invalid")
+        proof = (proof_key, retry[proof_key]) if predispatch else (retry[proof_key],)
+        identity += "\n" + "\n".join((retry["previousQueueId"], retry["hostRequestId"], *proof))
+    fresh = job.get("fresh")
+    if "fresh" in job:
+        predispatch = isinstance(fresh, dict) and "reservationSha256" in fresh
+        proof_key = "reservationSha256" if predispatch else "hostResultSha256"
+        if (not comparison or "retry" in job or not isinstance(fresh, dict)
+                or set(fresh) != {"previousQueueId", "hostRequestId", proof_key, "deadlineUnix"}
+                or any(not isinstance(fresh[key], str) or not re.fullmatch(pattern, fresh[key])
+                       for key, pattern in (("previousQueueId", r"[a-f0-9]{32}"),
+                                            ("hostRequestId", r"[a-f0-9]{32}"),
+                                            (proof_key, r"[a-f0-9]{64}")))
+                or type(fresh["deadlineUnix"]) not in (int, float)
+                or fresh["deadlineUnix"] != (job["requestedAtMs"] + dict(budget)["seconds"] * 1000) / 1000):
+            raise ValueError("finalize_queued_generation_invalid")
+        previous = next((item for item in reversed(queue["jobs"][:queue["jobs"].index(job)])
+                         if isinstance(item, dict) and item.get("kind") == "privateComparison"), None)
+        if (previous is None or previous.get("id") != fresh["previousQueueId"]
+                or previous.get("state") not in {"held", "completed"}
+                or predispatch and (previous["state"] != "held" or "stopRequestedAtMs" in previous
+                                    or previous.get("reason") != "finalize_normal_pipeline_held")
+                or type(previous.get("requestedAtMs")) is not int or previous["requestedAtMs"] > job["requestedAtMs"]
+                or any(previous.get(key) != job[key] for key in _QUEUED_GENERATION_FIELDS[1:-1])):
+            raise ValueError("finalize_queued_generation_invalid")
+        identity += "\nfresh\n" + fresh["previousQueueId"]
     if hashlib.sha256(identity.encode("ascii")).hexdigest()[:32] != generation_id:
         raise ValueError("finalize_queued_generation_invalid")
-    if "stopRequestedAtMs" in job:
-        stopped = job["stopRequestedAtMs"]
-        if type(stopped) is not int or not job["requestedAtMs"] <= stopped < 2**53:
+    if "stopRequestedAtMs" in current:
+        stopped = current["stopRequestedAtMs"]
+        if type(stopped) is not int or not current["requestedAtMs"] <= stopped < 2**53:
             raise ValueError("finalize_queued_generation_invalid")
         if not read_committed:
             raise ValueError("finalize_manager_stopped")
-    return _QueuedSummaryGeneration(*(job[key] for key in _QUEUED_GENERATION_FIELDS))
+    return _QueuedSummaryGeneration(*(job[key] for key in _QUEUED_GENERATION_FIELDS), comparison_budget=budget,
+                                    comparison_retry=tuple(sorted(retry.items())) if retry else None,
+                                    comparison_fresh=tuple(sorted(fresh.items())) if fresh else None,
+                                    continuation=continuation_proof)
 
 def _queued_summary_from_config(cfg):
     generation = cfg.get(_QUEUED_GENERATION)
@@ -295,18 +415,22 @@ def _replay_qualified_handover_end(db, folder, broadcast):
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, OverflowError):
         return False
 
+class SummaryControlUnavailable(ValueError):
+    """A missing or malformed observation cannot revoke an admitted writer."""
+
 def _summary_choice(folder):
     try:
         path = local_file(Path(folder), "summary-exclusion.json")
         if not path.exists():
             return {}
-        choice = json.loads(path.read_text(encoding="utf-8"))
+        with _open_summary_control(path) as stream:
+            choice = json.load(stream)
     except (OSError, ValueError):
         choice = None
     if (not isinstance(choice, dict) or choice.get("version") != 1
             or type(choice.get("revision")) is not int or choice["revision"] < 1
             or not isinstance(choice.get("excluded"), bool)):
-        raise ValueError("finalize_manager_stopped")
+        raise SummaryControlUnavailable("finalize_manager_stopped")
     return choice
 
 def _codex_resume_grant(folder, revision, choice):
@@ -420,26 +544,43 @@ def _summary_consent(folder, broadcast, settings, *, selected_version=None):
              settings.get("liveRunTokenCap"), settings.get("analysisHold")]
     return pending.get("basis") == json.dumps(basis, ensure_ascii=False, separators=(",", ":"))
 
-def guard(folder, *, codex_resume_revision=None, selected_version=None, read_natural_summary_intent=False,
-          verify_end=True, queued_generation=None, read_committed=False):
-    'Keep manual STOP, consent and both original end proofs authoritative.\n\n    The end proof is an admission fact: an ended broadcast stays ended, so per-send checks\n    (``verify_end=False``) keep STOP, exclusion, grant, consent and approval but do not reread\n    status/replay pages that may legitimately change mid-run.\n    '
-    stop = local_file(folder, "STOP").read_text(encoding="utf-8").strip()
-    models = local_file(folder, "MODELS_STOP").read_text(encoding="utf-8").strip()
-    if stop not in {"broadcast_ended", "broadcast_changed"} or models != stop:
+def read_broadcast_stop_marker(folder, marker_name):
+    with _open_summary_control(local_file(folder, marker_name)) as stream:
+        stop = stream.read().strip()
+    if stop in {"product_stop", "manager_stop_file", "stop_file", "manager_requested"}:
         raise ValueError("finalize_manual_stop")
+    return stop
 
+def check_broadcast_stop_markers(folder):
+    stop = read_broadcast_stop_marker(folder, "STOP")
+    models = read_broadcast_stop_marker(folder, "MODELS_STOP")
+    if stop not in {"broadcast_ended", "broadcast_changed"} or models != stop:
+        raise SummaryControlUnavailable("finalize_manual_stop")
+    return stop
 
-
-
+def check_summary_exclusion(folder, *, codex_resume_revision=None, require_archive=False):
     choice = _summary_choice(folder)
+    if require_archive and choice and choice.get("archive") != folder.name:
+        raise SummaryControlUnavailable("finalize_manager_stopped")
     if codex_resume_revision is not None:
         _codex_resume_grant(folder, codex_resume_revision, choice)
     elif choice.get("excluded"):
         raise ValueError("finalize_manager_stopped")
+
+def check_summary_stop(folder, *, codex_resume_revision=None):
+    """Fail closed when the original stop controls cannot be verified for dispatch."""
+    stop = check_broadcast_stop_markers(folder)
+    check_summary_exclusion(folder, codex_resume_revision=codex_resume_revision)
+    return stop
+
+def guard(folder, *, codex_resume_revision=None, selected_version=None, read_natural_summary_intent=False,
+          verify_end=True, queued_generation=None, read_committed=False):
+    """Check current stop and consent, and verify the original end proof on admission."""
+    stop = check_summary_stop(folder, codex_resume_revision=codex_resume_revision)
     if queued_generation is not None:
         if (selected_version != queued_generation.target_version
-                or _queued_summary_generation(folder, queued_generation.id,
-                                               read_committed=read_committed) != queued_generation
+                or _queued_summary_generation(folder, queued_generation.id, read_committed=read_committed,
+                                               continuation_id=queued_generation.continuation_id) != queued_generation
                 or sha(local_file(folder, "vod-final-page.json")) != queued_generation.parent_page_sha256):
             raise ValueError("finalize_queued_generation_changed")
         selected_version = queued_generation.parent_version

@@ -185,7 +185,7 @@ def _offline_processes(root, work, tools, speaker_models):
         original_popen.__init__, subprocess.run = original_init, original_run
 
 
-def run(workspace, video_path, srt_output_path, *, initial_prompt_text=None):
+def run(workspace, video_path, srt_output_path, *, initial_prompt_text=None, nemotron_turns_enabled=False):
     root = speech_setup.plain_path(workspace)
     _, work, config = loki.configuration(root / "loki.json")
     video, output = _media_paths(root, work, video_path, srt_output_path)
@@ -206,6 +206,10 @@ def run(workspace, video_path, srt_output_path, *, initial_prompt_text=None):
     os.environ.pop("LOKI_SOURCE_PREPARATION", None)
     os.environ.pop("WHISPER_VAD_PRESCAN_WORKERS", None)
     try:
+        run_nemotron = nemotron_turns_enabled and runtime["device"] == "cuda"
+        turn_options = dict(nemotron_workspace=root) if run_nemotron else {}
+        nemotron_turns = dict(status="unavailable",
+            reason="nemotron_result_missing" if run_nemotron else "nemotron_cuda_required")
         from pipeline import speaker_turn_runtime as turns
         if Path(turns.__file__).resolve() != Path(__file__).resolve().parent / "pipeline/speaker_turn_runtime.py":
             raise ValueError("speech_installed_public_runtime_required")
@@ -214,7 +218,7 @@ def run(workspace, video_path, srt_output_path, *, initial_prompt_text=None):
             from pipeline.transcriber import transcribe_video
             actual = transcribe_video(str(video), initial_prompt_text=initial_prompt_text,
                 vad_prescan_workers=1, whisper_model="large-v3-turbo", speaker_turn_split_enabled=True,
-                nemotron_turns_enabled=False, subtitle_profile=None, srt_output_path=str(output))
+                nemotron_turns_enabled=run_nemotron, subtitle_profile=None, srt_output_path=str(output), **turn_options)
         if _owned(root, actual) != output or not output.is_file():
             raise ValueError("speech_source_did_not_return_requested_srt")
         from pipeline.asr_segments import parse_srt_segments
@@ -229,12 +233,19 @@ def run(workspace, video_path, srt_output_path, *, initial_prompt_text=None):
             payload = json.loads(turn_metadata.read_text(encoding="utf-8"))
             speaker_turns.update(status=payload.get("status", "unknown"),
                 metadata_ref=dict(path=str(turn_metadata), sha256=speech_setup.digest(turn_metadata)))
+            if run_nemotron:
+                observed_turns = payload.get("nemotron_turns")
+                if isinstance(observed_turns, dict) and isinstance(observed_turns.get("status"), str):
+                    nemotron_turns = {key: observed_turns[key] for key in ("status", "reason", "applied_turn_splits")
+                                     if key in observed_turns}
         result = dict(status="ready", schema_version=SCHEMA, srt_path=str(output), receipt_path=str(receipt),
             source_path=str(video), source_sha256=original_hash, srt_sha256=speech_setup.digest(output),
             model=dict(id=model["model"], revision=model["revision"]), device=runtime["device"],
             runtime_ref=json.loads((root / ".loki-speech.json").read_text(encoding="utf-8")),
             segments=len(segments), vad_prescan_workers=1, speaker_turn_split_enabled=True, speaker_turns=speaker_turns,
-            nemotron_turns_enabled=False, clock="source_video_seconds", author_model_calls=0)
+            nemotron_turns_enabled=nemotron_turns_enabled, clock="source_video_seconds", author_model_calls=0)
+        if nemotron_turns_enabled:
+            result["nemotron_turns"] = nemotron_turns
         speech_setup.write_json(receipt, result)
         return result
     finally:
@@ -255,9 +266,12 @@ def main(argv=None):
     parser.add_argument("--video", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--initial-prompt")
+    parser.add_argument("--nemotron-turns", action="store_true",
+                        help="Enable the optional local Nemotron 3 speaker-turn assist")
     args = parser.parse_args(argv)
     try:
-        result = run(args.workspace, args.video, args.output, initial_prompt_text=args.initial_prompt)
+        result = run(args.workspace, args.video, args.output, initial_prompt_text=args.initial_prompt,
+                     nemotron_turns_enabled=args.nemotron_turns)
     except (ValueError, OSError, RuntimeError, ImportError, KeyError, subprocess.SubprocessError) as error:
         print(json.dumps(dict(status="failed", error=str(error)), ensure_ascii=False))
         return 1

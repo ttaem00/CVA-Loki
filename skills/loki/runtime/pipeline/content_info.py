@@ -521,19 +521,27 @@ class ContentInfoStore:
         incoming_cn_norm = normalize_name(incoming["canonical_name"])
         if matched is not None and matched.get("status") != STATUS_APPROVED and incoming_cn_norm:
             for other in store.get("cards") or []:
-                if (
-                    other.get("id") != matched["id"]
-                    and other.get("status") == STATUS_APPROVED
-                    and normalize_name((other.get("approved") or {}).get("canonical_name")) == incoming_cn_norm
-                ):
-                    matched = other
-                    break
-                if (
-                    other.get("id") != matched["id"]
-                    and other.get("status") == STATUS_DISABLED
-                    and normalize_name((other.get("approved") or other.get("draft") or {}).get("canonical_name")) == incoming_cn_norm
-                ):
-                    return {"action": "skipped_disabled", "card": self._public_card(other)}
+                if other.get("id") == matched["id"]:
+                    continue
+                if other.get("status") == STATUS_APPROVED and isinstance(other.get("approved"), dict):
+                    b = other["approved"]
+                    other_names = {
+                        normalize_name(b.get("canonical_name")),
+                        *(normalize_name(a) for a in (b.get("aliases") or [])),
+                    }
+                    other_names.discard("")
+                    if incoming_cn_norm in other_names:
+                        matched = other
+                        break
+                if other.get("status") == STATUS_DISABLED:
+                    b = other.get("approved") or other.get("draft") or {}
+                    other_names = {
+                        normalize_name(b.get("canonical_name")),
+                        *(normalize_name(a) for a in (b.get("aliases") or [])),
+                    }
+                    other_names.discard("")
+                    if incoming_cn_norm in other_names:
+                        return {"action": "skipped_disabled", "card": self._public_card(other)}
 
         now = _now()
         actor = _text(proposal_source, 40) or "auto_memo_link"
@@ -564,6 +572,16 @@ class ContentInfoStore:
                 if is_already_approved
                 else {**existing, **{k: v for k, v in incoming.items() if v}}
             )
+            existing_until = str(existing.get("active_until") or "").strip()
+            incoming_until = str(incoming.get("active_until") or "").strip()
+            if (
+                existing_until
+                and incoming_until
+                and re.fullmatch(r"20\d{2}-\d{2}-\d{2}", existing_until)
+                and re.fullmatch(r"20\d{2}-\d{2}-\d{2}", incoming_until)
+                and incoming_until > existing_until
+            ):
+                merged_base["active_until"] = incoming_until
             merged_payload = normalize_content_payload({
                 **merged_base,
                 "canonical_name": existing.get("canonical_name") or incoming["canonical_name"],
@@ -836,6 +854,12 @@ def _contains_exact(normalized_corpus: str, phrase: Any) -> bool:
 def _term_pattern_with_particles(normalized_key: str) -> str:
     suffix = _KO_CASE_SUFFIX if re.search(r"[가-힣]$", normalized_key) else ""
     return r"(?<![0-9a-z가-힣])" + re.escape(normalized_key).replace(r"\ ", r"\s+") + suffix + r"(?![0-9a-z가-힣])"
+
+def count_term_mentions(normalized_corpus: str, phrase: Any) -> int:
+    key = normalize_name(phrase)
+    if len(key) < 2 or not normalized_corpus:
+        return 0
+    return len(re.findall(_term_pattern_with_particles(key), normalized_corpus, flags=re.IGNORECASE))
 
 def find_repeated_term_match(
     normalized_corpus: str,

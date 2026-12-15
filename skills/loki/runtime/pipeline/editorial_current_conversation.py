@@ -12,6 +12,8 @@ import hashlib
 
 import json
 
+import os
+
 from pathlib import Path
 
 import re
@@ -51,20 +53,43 @@ _QUICK_CONTRACT = dict(
         'ranges', 'points', 'stories', 'proposals',
         'group_outcomes', 'unresolved_questions',
     ],
-    id_rules='Unique stable IDs: ranges=r1.., points=p1.., stories=s1.., proposals=h1..; refs must be read e<N> or chat-original:<id>.',
-    alignment_rules='Every story_beat range must lie inside its proposal source_spans and cite used_evidence_ids; Point-only (point without highlight) and Point-free (highlight without point) are both valid; D1 ranges must omit parent_id while D2 requires valid parent_id and content.',
-    editorial_principles='Preserve entertainment/tiki-taka regardless of clip length; when rejecting a broad relation hypothesis, keep valid smaller exchanges; check distant premises, activity purpose, and counterevidence; update working draft early and reconcile remember notes into final fields.',
+    id_rules='Unique IDs: ranges=r1.., points=p1.., stories=s1.. Use actual read e<N> or chat-original:<id> evidence refs.',
+    alignment_rules=('Every story_beat range must lie inside its proposal source_spans and cite used_evidence_ids. '
+                     'Each source span must be covered by native D1 bounds. Use exact evidence times at the '
+                     'edges and split spans across gaps. Points without highlights and highlights without '
+                     'Points are valid. D1 omits parent_id; D2 requires a valid parent_id and content. '
+                     'For original-anchored ranges use only start_evidence_ref and end_evidence_ref.'),
+    editorial_principles=('Preserve entertainment and exchanges regardless of clip length. Keep supported smaller exchanges '
+                          'when a broader interpretation fails. Check distant premises, purpose and counterevidence. '
+                          'Before submitting, scan the D2 gaps across the broadcast and check the originals '
+                          'for real activity in large gaps. Confirm uncertain names in the source or use roles. '
+                          'Reconcile working notes before submitting.'),
+    revision_rules='Set JSON base_revision from prepare.base_revision. Use prepare.prepared_revision only for CLI --expected-revision.',
+    image_example="Optional ranges[].image or proposals[].image = {frame_ref, alt, caption}. Use an inspected frame inside that range or span and describe what it shows.",
     minimal_skeleton=dict(
         base_revision='<prepare.base_revision>',
-        summary='Single-line broadcast summary without newlines.',
-        summary_evidence_refs=['e1'],
-        ranges=[dict(id='r1', level='D1', title='Main segment', content='Segment description without newlines.', start='00:00:00', end='00:05:00', evidence_refs=['e1'])],
-        points=[],
-        stories=[],
-        proposals=[],
-        group_outcomes=[dict(flow_refs=['broadcast'], terminal_state='represented', reason='All topics covered.', evidence_refs=['e1'])],
+        summary='A later reply changes the initial claim.',
+        summary_evidence_refs=['e1', 'e3'],
+        ranges=[
+            dict(id='r1', level='D1', title='Conversation', content='A claim and a later reply.',
+                 start_evidence_ref='e1', end_evidence_ref='e3', evidence_refs=['e1', 'e3']),
+            dict(id='r2', level='D2', parent_id='r1', title='Reply', content='The later reply changes the claim.',
+                 start_evidence_ref='e3', end_evidence_ref='e3', evidence_refs=['e3']),
+        ],
+        points=[dict(id='p1', title='Quiet reply', content='The reply contradicts the claim.',
+                     d2_ref='r2', start_evidence_ref='e3', evidence_refs=['e3'])],
+        stories=[dict(story_ref='s1', point_ref='p1', title='Quiet reply', why_notable='The claim changes.',
+                      used_evidence_ids=['e3'], roles=dict(setup=[], performance=[], event=['e3'], reaction=[], result=[]))],
+        proposals=[dict(story_refs=['s1'], point_refs=['p1'], title='Reply', story_summary='A quiet rebuttal.',
+                        selection_reason='The reply changes the earlier claim.',
+                        source_spans=[dict(start_sec=10, end_sec=12, story_roles=['conversation'],
+                                           evidence_refs=['e3'], reason='The actual reply.')],
+                        story_beats=[dict(role='core_event', span_indexes=[0], evidence_refs=['e3'], reason='The reply.')],
+                        estimated_edited_duration=dict(min_sec=2, max_sec=2, category='short'),
+                        missing_information=[], uncertainties=[])],
+        group_outcomes=[dict(flow_refs=['broadcast'], range_refs=['r1', 'r2'], terminal_state='represented',
+                             reason='The map covers the claim and reply.', evidence_refs=['e1', 'e3'])],
         unresolved_questions=[],
-        multimodal_decision=dict(decision='defer', reason='Include ONLY when multimodal_context is ready and intentionally deferred.'),
     ),
     tool_examples={
         'envelope': {
@@ -81,7 +106,6 @@ _QUICK_CONTRACT = dict(
         'remember': {'question_id': '<your_question_id>', 'text': '<hypothesis>', 'read_ids': ['<returned read_id>']},
         'read_frames': {'start_sec': 120, 'duration_sec': 10, 'inspection_mode': 'scene'},
         'continuation_cli': 'continuation --job-root <job> --expected-revision <rev> --read-id <returned read_id>',
-        'status_with_summary_cli': 'status --job-root <job> --expected-revision <rev> --include-read-summary',
     },
 )
 
@@ -1203,6 +1227,35 @@ def _multimodal_final_review(prepared, payload, navigation_receipts):
         decision=deepcopy(decision), initial_status=review.get('initial_context', {}).get('status'),
         semantic_adoption='UNVERIFIED; compare authored output and original reads')
 
+def _require_authored_queue_submission(root, response, result, duration_sec):
+    if os.environ.get("CHZZ_LOKI_QUEUE_AUTHOR_JOB") != root.name or result["completion_state"] == "authored":
+        return
+
+    proposals = result["unresolved_proposals"]
+    flows = result["unresolved_group_outcomes"]
+    findings = []
+    for problem in proposals[:8]:
+        index = problem["proposal_index"]
+        proposal = response["proposals"][index]
+        spans = proposal.get("source_spans") if isinstance(proposal, dict) else None
+        intervals = []
+        for span in spans[:8] if isinstance(spans, list) else ():
+            if isinstance(span, dict):
+                bounds = [span.get("start_sec"), span.get("end_sec")]
+                if all(type(value) in (int, float) and 0 <= value <= duration_sec for value in bounds):
+                    intervals.append(bounds)
+        findings.append(dict(path=["proposals", index], error=problem["reason"], intervals_sec=intervals))
+    error = ValueError("current_conversation_submission_incomplete")
+    error.submission_diagnostics = dict(
+        completion_state=result["completion_state"],
+        proposal_count=len(proposals),
+        proposal_findings=findings,
+        unresolved_flow_count=len(flows),
+        flow_findings=[dict(state=row["terminal_state"], flow_refs=row.get("flow_refs", [])[:8])
+                       for row in flows[:8]],
+    )
+    raise error
+
 def submit(job_root, response_path, *, expected_revision, validate_only=False):
     """Validate one new author response; terminal unknown submissions are never resent."""
     from .editorial_full_author import _prepare_author_highlight_images, validate_current_conversation_response
@@ -1263,6 +1316,7 @@ def submit(job_root, response_path, *, expected_revision, validate_only=False):
             result = validate_current_conversation_response(semantic_payload, job=job, source=prepared["source"],
                 packet=packet, duration_sec=prepared["vod_info"]["duration"], raw_sha256=raw_sha,
                 source_reads=receipts)
+            _require_authored_queue_submission(root, semantic_payload, result, prepared["vod_info"]["duration"])
         except ValueError as exc:
             diagnostics = deepcopy(getattr(exc, 'submission_diagnostics', {}))
             for field in ('item_path', 'range_findings', 'flow_findings'):
@@ -1366,10 +1420,11 @@ def _render(prepared, result, preview, output):
     from .summary.report_generation import generate_reports
     from .outline.render import project_manager_outline_markdown
     projected = result["full_author_projection"]
-    authority = dict(outline=projected["outline"], source_kind="generated_runtime_projection",
+    outline = dict(projected["outline"], points=preview["broadcast_map"]["points"])
+    authority = dict(outline=outline, source_kind="generated_runtime_projection",
         revision_id=result["authority_revision_id"],
         source_path=str(native_path(prepared["identity"]["run_root"]) / "result.json"),
-        manager_markdown=project_manager_outline_markdown(projected["outline"],
+        manager_markdown=project_manager_outline_markdown(outline,
             duration_sec=prepared["vod_info"]["duration"]))
     paths = generate_reports(projected["summary"], VODInfo(**prepared["vod_info"]),
         prepared['source_bundle']['report']['signal_highlights'],

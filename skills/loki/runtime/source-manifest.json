@@ -35,7 +35,7 @@
       "export_sha256": "30247c1c899d6b72f25a4fdf6b5ec74696efa69a88ae2b37f38c6b80b98b2d14",
       "overlay": true,
       "trimmed_imports": [],
-      "upstream_sha256": "818158673bf26bd723ce93473b07bb9dfb6ee32fe522b28cc6354412d7da0629",
+      "upstream_sha256": "9e346e421cc7ed2d0e9dde3e93b6d12a461020af00ff618fd36124f1574ef49d",
       "extracted_sha256": "2f52ceae47c273ac839ab7a0dde13f058276b6c482044c07589d477e950261ed",
       "export_policy": "public-commentary-v1"
     },
@@ -707,7 +707,7 @@
     {
       "module": "pipeline.chzzk_user_clips",
       "source_path": "pipeline/chzzk_user_clips.py",
-      "source_sha256": "c7fa3571f2db76fd61ceb93f8f3242046ba06d7eebbd4a1686238aa9153c122e",
+      "source_sha256": "74c4f60cfe8a49e3d501da89d9532c95446cfbf07784a0bfadd086d69f13db81",
       "symbols": [
         "_bundle_from_json"
       ],
@@ -749,7 +749,7 @@
     {
       "module": "pipeline.codex_runtime",
       "source_path": "pipeline/codex_runtime.py",
-      "source_sha256": "db00ce29bf7d31ea5fdac735e4fd1fdc808860c574ab97ea51a3448888904d7b",
+      "source_sha256": "9804e4d251d801bd28ead35a0eea0ffebfbdec8bd9c2cf5ca2c667010ee9474e",
       "symbols": [
         "is_native_linux_release"
       ],
@@ -890,7 +890,7 @@
     {
       "module": "pipeline.collaboration_stage",
       "source_path": "pipeline/collaboration_stage.py",
-      "source_sha256": "b8c9c45ecb7f98b72a15f7187a88eee06eb8a9c47240c0919e7d622b2acb173f",
+      "source_sha256": "75abfe1e87e40f66c82807756d1d25b6fa2652b773e53144a9991f422357a476",
       "symbols": [
         "finish_report_collaboration",
         "read_report_collaboration",
@@ -926,10 +926,10 @@
         "supports_collaboration_stage",
         "validate_collaboration_periods"
       ],
-      "export_sha256": "805471ccc32f922da196bc635b5a775ea6ffabacb22211c8b65ae2df25bb47db",
+      "export_sha256": "e353e689b101d67e987d9278d4e8bb1a70d74f709ffe9eabb1fbb86bc5bc3d92",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "8ec7076a96dd1a9fd222057492fb72704e7c15939b4ea17af7167e3136210e31",
+      "extracted_sha256": "c53385ffb8c7d6f32bd2b83e4fae1769d000fbbbf3ea9a2d2bea1f46a2f02515",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -1095,7 +1095,7 @@
     {
       "module": "pipeline.content_info",
       "source_path": "pipeline/content_info.py",
-      "source_sha256": "482c1ca02773a694531ba9ece1b4e3c10c158fbb460b8fe1e17b7b7e59827387",
+      "source_sha256": "15855ea7ca33ef97b63d2da40fb904f5ed47959faef6fefc43fd591b09ad66c1",
       "symbols": [
         "ContentInfoStore",
         "MIN_REPEATED_MENTIONS",
@@ -1105,6 +1105,7 @@
         "_bounded_joined_text",
         "build_ai_preview",
         "contains_exact_term",
+        "count_term_mentions",
         "derive_display_name",
         "find_repeated_term_match",
         "normalize_content_payload",
@@ -1148,6 +1149,7 @@
         "build_ai_preview",
         "contains_exact_term",
         "contextmanager",
+        "count_term_mentions",
         "datetime",
         "deepcopy",
         "derive_display_name",
@@ -1168,18 +1170,19 @@
         "uuid",
         "wraps"
       ],
-      "export_sha256": "9bf3418eb3a7143a7b5b3bb392419eb285766ef2b2381f5026d6b3a9f6f3b47e",
+      "export_sha256": "e89a0774b152f97195f6b49ddd263e3f244f241f9b34c026aa2d257bbbb357b2",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "a591f0199b4784e389429c6c40179b6fc63ac72f12dbc65377a2707b64f8af8e",
+      "extracted_sha256": "43737ef087f2faa5aaee3e4baeab9602edbaa259fcf64fb2c3e71079a44e1477",
       "export_policy": "public-commentary-v1"
     },
     {
       "module": "pipeline.content_info_ingest",
       "source_path": "pipeline/content_info_ingest.py",
-      "source_sha256": "dcb6bca93462ec827c1429c76b3c27397751273e108062328296d1df6a54fe65",
+      "source_sha256": "2db5eecc64c2a23e43b48158e8526451e95843c1707596e6acf7659eab6b102e",
       "symbols": [
         "auto_ingest_memo_references",
+        "auto_ingest_post_summary_content_card",
         "extract_content_card_draft",
         "extract_reference_urls_from_texts",
         "infer_dayline_activity_kind",
@@ -1198,16 +1201,21 @@
         "STATUS_APPROVED",
         "STATUS_DISABLED",
         "_ACCESS_WALL_MARKER_RE",
+        "_BRACKET_NON_ACTIVITY_PREFIX_RE",
         "_CLOUDFLARE_MARKER_RE",
         "_COLLAB_CLASS_RE",
+        "_COMPOSITE_LIST_VOCAB_RE",
         "_DATE_RANGE_RE",
         "_EXCLUDED_HTTP_HOSTS",
         "_EXCLUDED_MEMO_HOSTS",
         "_FOOTNOTE_RE",
+        "_GENERIC_ACTIVITY_NAME_BLOCKLIST",
+        "_GENERIC_GAMEPLAY_VOCAB_TERMS",
         "_GENERIC_TERM_HEADINGS",
         "_HTML_TAG_RE",
         "_INFOBOX_PAIR_LABELS",
         "_INFOBOX_SKIP_VALUES",
+        "_KEYBIND_TERM_RE",
         "_KO_DATE_RANGE_RE",
         "_KO_TIMESTAMP_RE",
         "_KST",
@@ -1217,6 +1225,9 @@
         "_PARTICIPANT_DASH_RE",
         "_PARTICIPANT_PAREN_RE",
         "_PARTICIPANT_PIPE_RE",
+        "_POST_SUMMARY_SERVER_PLAY_RE",
+        "_POST_SUMMARY_SERVER_SIGNAL_RE",
+        "_POST_SUMMARY_TOURNAMENT_SIGNAL_RE",
         "_PROMPT_INJECTION_RE",
         "_PROSE_PARTICLE_START_RE",
         "_RAW_BLOCK_TITLES",
@@ -1224,32 +1235,42 @@
         "_REFERENCE_HOST_SUFFIXES",
         "_REFERENCE_LINE_CUE_RE",
         "_ROLE_LIST_RE",
+        "_SANDBOX_SERVER_CATEGORIES",
         "_SENSITIVE_CELL_RE",
         "_SENSITIVE_FIELD_WORD",
         "_SERVER_CLASS_RE",
+        "_SERVER_OUTAGE_ONLY_RE",
         "_SINGLE_ANY_DATE_RE",
         "_SINGLE_START_DATE_RE",
         "_SPLIT_TERMS_RE",
         "_STANDALONE_SENSITIVE_HEADER_RE",
+        "_STREAMING_WIKI_DOMAIN_RE",
         "_STRUCTURAL_SAFE_LINE_RE",
         "_SafeRedirectHandler",
         "_TABLE_NOISE_LINES",
         "_TOURNAMENT_CLASS_RE",
+        "_UI_ACTION_SUFFIX_RE",
         "_URL_RE",
         "_VOCAB_SYNC_LOCK",
         "_WIKI_BOILERPLATE_LINE_RE",
         "_WIKI_FOOTER_STOP_RE",
         "_WIKI_SITE_SUFFIX_RE",
+        "_add_days_iso",
         "_add_unique_terms",
         "_card_fresh_within_ttl",
         "_classify_section_heading",
+        "_clean_activity_candidate",
         "_clean_text_lines",
         "_coalesce_broken_wiki_lines",
+        "_detect_post_summary_activity",
         "_detect_table_delimiter",
         "_extract_fields_from_lines",
+        "_factual_summary_excerpt",
         "_fetch_host_bridge_reference",
         "_fetch_single_attempt",
         "_fetch_with_chrome_and_host_fallback",
+        "_is_streaming_domain_wiki_draft",
+        "_is_ui_or_keybind_noise",
         "_looks_like_participant_header",
         "_normalize_ingest_line",
         "_parse_date_range",
@@ -1262,8 +1283,10 @@
         "_validate_http_url",
         "annotations",
         "auto_ingest_memo_references",
+        "auto_ingest_post_summary_content_card",
         "build_opener",
         "build_vocab_candidates_for_card",
+        "count_term_mentions",
         "datetime",
         "derive_display_name",
         "extract_content_card_draft",
@@ -1273,6 +1296,7 @@
         "infer_dayline_activity_kind",
         "ipaddress",
         "is_auto_approvable_content_draft",
+        "is_vocab_worthy_content_term",
         "json",
         "logging",
         "make_dayline_activity_id",
@@ -1280,6 +1304,7 @@
         "normalize_name",
         "normalize_reference_url",
         "os",
+        "quote",
         "re",
         "socket",
         "sync_vocab_for_approved_card",
@@ -1291,15 +1316,36 @@
         "unquote",
         "urlparse"
       ],
-      "export_sha256": "f00ead19e9d3ff53f7b684bc54c70731e1d4631bd1a26cbfadcba1d4fb822342",
+      "export_sha256": "10acfa95a24f78cb40a362eb8d0e9195c912de562a73af1c34abf8fe44d46134",
       "overlay": false,
       "trimmed_imports": [
         {
           "line": 21,
           "exported": "from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener"
+        },
+        {
+          "line": 23,
+          "exported": "from .content_info import STATUS_APPROVED, STATUS_DISABLED, ContentInfoStore, count_term_mentions, derive_display_name, normalize_content_payload, normalize_name, normalize_reference_url"
         }
       ],
-      "extracted_sha256": "6ec7fa126f6fd5967530bc168b4a48c70bc3b78c85ea581a3260464c022ca2e6",
+      "extracted_sha256": "8d2aa1b467e14594a09ceb634cc28a2922d7cf88a82319372dd63f5bfefe77fa",
+      "export_policy": "public-commentary-v1"
+    },
+    {
+      "module": "pipeline.content_info_transport",
+      "source_path": "pipeline/content_info_transport.py",
+      "source_sha256": "a80f8a13b066ec3006ae8c91c7d91f3ce18d2dff54a7b1d876801e854bbab9a7",
+      "symbols": [
+        "private_content_reference_transport"
+      ],
+      "selected_symbols": [
+        "private_content_reference_transport"
+      ],
+      "export_sha256": "9cc8f7e0394ad0420f7d5cecc4297436218de7645ce75e710d2f96b4db5152f6",
+      "overlay": true,
+      "trimmed_imports": [],
+      "upstream_sha256": "f3dbfeff3ec95fd15ffad107e1eb7a4d9bc629394bcc8137b0723e4d98be5355",
+      "extracted_sha256": "9cc8f7e0394ad0420f7d5cecc4297436218de7645ce75e710d2f96b4db5152f6",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -1645,7 +1691,7 @@
     {
       "module": "pipeline.dayline_origin_cold",
       "source_path": "pipeline/dayline_origin_cold.py",
-      "source_sha256": "14d5a82010c62d1c6f81ccb8a6fb9d98573a30458ccec5c1cd3595ac035c9fed",
+      "source_sha256": "1743850e6db5494bc612e2d65bc200ca5181aa19add5ff86ca98cedce0eaa77e",
       "symbols": [
         "ColdInputUnavailable",
         "_container",
@@ -1963,7 +2009,7 @@
     {
       "module": "pipeline.editorial_author_source",
       "source_path": "pipeline/editorial_author_source.py",
-      "source_sha256": "5c555d96cded18371b993e9acc33aaaf962eb210051f55d8c3bb37cc2da48c93",
+      "source_sha256": "7d236fecb0777926a31112fef46aee01197b6b6e4f0124cd7072183b71ef329b",
       "symbols": [
         "NATIVE_RANGE_CONTRACT",
         "_read_continuation_action"
@@ -2033,7 +2079,7 @@
     {
       "module": "pipeline.editorial_candidate_budget",
       "source_path": "pipeline/editorial_candidate_budget.py",
-      "source_sha256": "f9ed38c953d1c1c335dbe39c37aab09a982421f218a5327aec609e4138bd17fa",
+      "source_sha256": "e7aebc93d40af37145b4eafe88187d77d54ec77df3f7c90116c0180061285a20",
       "symbols": [
         "REPORTED_USAGE_STOP"
       ],
@@ -2140,7 +2186,7 @@
     {
       "module": "pipeline.editorial_current_conversation",
       "source_path": "pipeline/editorial_current_conversation.py",
-      "source_sha256": "56a3b9ef82a7c2673b308873b638095f6d5e0d10b63fde3cc0603ec772586d08",
+      "source_sha256": "2f1b8612ee93e113bc851f24bc679dc7c5a924b33d1d2873534dfa6e003e7c3b",
       "symbols": [
         "cli_result_json",
         "continuation",
@@ -2184,6 +2230,7 @@
         "_reads",
         "_render",
         "_report_source_kwargs",
+        "_require_authored_queue_submission",
         "_service",
         "_session_read_summary",
         "_unreconciled_note_reads",
@@ -2205,6 +2252,7 @@
         "memory",
         "multimodal",
         "native_path",
+        "os",
         "prepare",
         "re",
         "read",
@@ -2216,10 +2264,10 @@
         "time",
         "uses_loki_308_profile"
       ],
-      "export_sha256": "17e4d0cfcf766560c61d0c9359839b22298fec18f3348c47047ed9419fd3d348",
+      "export_sha256": "8c9b4a732bde2459d630a76dec8239e030f9b5dcc0fbe6332724f46091feb46c",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "17700a52ef64effebb022c6913374581d51b6a93f90b8c2d2eb7659a1fd129cc",
+      "extracted_sha256": "149295519f09729b0c9be6848a3eaf8c36ec29b0b70104b5366ded65e44a5a81",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -2612,7 +2660,7 @@
     {
       "module": "pipeline.editorial_media_request",
       "source_path": "pipeline/editorial_media_request.py",
-      "source_sha256": "c78b8a78c29408141e8365513fa9228093d00cb0d52da166c3c3d0e685b32f3d",
+      "source_sha256": "72679aa84fce477971e8a7efad1825e03348e3408cd889fe741111b0b26f9b52",
       "symbols": [
         "current_conversation_media_session",
         "fill_highlight_images"
@@ -2663,16 +2711,16 @@
         "same_media_clock",
         "scoped_path_resolver"
       ],
-      "export_sha256": "c1dfc29dfef4288159d1eaf81c2afd81f76cf1993a88847f948324a76bfaeb38",
+      "export_sha256": "ee30dc781635af268498c04924c86ff8aa451e2a4ad05f0d363d33bfd98127e8",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "866632929265b81a8f36dbba3893f3b111a2adbbc77ef083d0767f33e95017af",
+      "extracted_sha256": "4d2b93084212569b7a44d576a99bc7939e21a0c7cc057ababa7a0f5f1bf9b83a",
       "export_policy": "public-commentary-v1"
     },
     {
       "module": "pipeline.editorial_multimodal_navigation",
       "source_path": "pipeline/editorial_multimodal_navigation.py",
-      "source_sha256": "8e5c2a3f3cd7921d937c5986e7181b595766cacf8e17a5cfd59c20380929420a",
+      "source_sha256": "4928e3abfd1507dd75c750b60397985443ecf53ccf743cfcd427ebd5bd6cb24e",
       "symbols": [
         "*",
         "LocalNavigationSession",
@@ -2703,6 +2751,7 @@
         "SCHEMA",
         "WEIGHT_SHA256",
         "_bound_json",
+        "_contained_cache_path",
         "_decode_window",
         "_fail",
         "_interval",
@@ -2732,11 +2781,11 @@
         "validate_local_runtime",
         "validate_navigation"
       ],
-      "export_sha256": "82fe35512c5b7b22025c4281e5a001304a049587d583792c2b71c78367b388ca",
+      "export_sha256": "93f048df44fea5e344f3004674ef72c7fdd48ae1aff0b0869517267316da284f",
       "overlay": true,
       "trimmed_imports": [],
       "upstream_sha256": "85a7793a5546cf399adc317c01eb9fec97f4f5193c68241f15f2e14005400413",
-      "extracted_sha256": "b019214af5a5e6467b4a6fb716514dadaa2bc53de9595ab756670cb2cf0398c4",
+      "extracted_sha256": "079ad239e4634569495719ee22d840f256c9af6beb0b10f21847de6947e8d5d1",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -2877,6 +2926,7 @@
       "source_path": "pipeline/editorial_production_job.py",
       "source_sha256": "e3d5e2d94f71ea2da639e27174ba13242c71c69a9848f0f8f6edff4ae032dea7",
       "symbols": [
+        "AUTHOR_ACTIVE_BUDGET_SCHEMA",
         "CURRENT_CONVERSATION_HOST_MODES",
         "SCHEMA",
         "bind_current_conversation_job",
@@ -4315,6 +4365,37 @@
       "export_policy": "public-commentary-v1"
     },
     {
+      "module": "pipeline.lexicon",
+      "source_path": "pipeline/lexicon.py",
+      "source_sha256": "25500e8b6718698514bb3bc271ec44c22b2387ed80d8d658faefb6df024f5a2f",
+      "symbols": [
+        "_is_likely_proper",
+        "_strip_code_artifacts",
+        "_tokenize"
+      ],
+      "selected_symbols": [
+        "_CODE_ARTIFACT_RE",
+        "_CODE_LINE_RE",
+        "_FENCED_CODE_RE",
+        "_INLINE_CODE_RE",
+        "_JOSA_SUFFIXES",
+        "_STOPWORDS",
+        "_TOKEN_RE",
+        "_VERB_ENDING_RE",
+        "_is_likely_proper",
+        "_normalize_korean",
+        "_strip_code_artifacts",
+        "_tokenize",
+        "annotations",
+        "re"
+      ],
+      "export_sha256": "6650d0173f2d3f951f3a73672d51658ed6becebb40fa1ec1b738c07b48b4c44f",
+      "overlay": false,
+      "trimmed_imports": [],
+      "extracted_sha256": "feea2c0bddc4f00897df4fb9de3ee67cc641f6dc8d78e2b9f6ce7f1c8c1b7103",
+      "export_policy": "public-commentary-v1"
+    },
+    {
       "module": "pipeline.live_context_signal",
       "source_path": "pipeline/live_context_signal.py",
       "source_sha256": "41f7d01b17e7ed72fcd9510932a50b92979309e3e846bf340f2b14a2cd8a083e",
@@ -4408,7 +4489,7 @@
     {
       "module": "pipeline.live_family_retention",
       "source_path": "pipeline/live_family_retention.py",
-      "source_sha256": "f2bb617a8c97293d89c5e9bb4713320c16ad21453f80b4ec06b7a4ab5433ec94",
+      "source_sha256": "b5ef94faad5ca5e20a680ebd3a83bad1914bf89a4da8f1608cbc06beca539afa",
       "symbols": [
         "MAX_FILES",
         "ROUTE_SCHEMA",
@@ -4420,10 +4501,12 @@
         "MAX_FILES",
         "MAX_RECEIPT_BYTES",
         "MAX_REPORTS",
+        "Path",
         "ROUTE_SCHEMA",
         "SCHEMA",
         "_check_plan",
         "_json",
+        "_publication_hot_paths",
         "_route_reports",
         "_trusted_path_texts",
         "_trusted_roots_match",
@@ -4439,7 +4522,7 @@
         "sqlite3",
         "store"
       ],
-      "export_sha256": "ade6b9b8aad5d366a478dd6b00ecf90c3303ac3ffb0c0c7965f55d8e65877580",
+      "export_sha256": "8f13f2cb4b3301f20fc58fe04db69a31fd82fae401d7ca0a32687ab7beb03c58",
       "overlay": false,
       "trimmed_imports": [
         {
@@ -4447,11 +4530,15 @@
           "exported": "from contextlib import closing"
         },
         {
+          "line": 13,
+          "exported": "from pathlib import Path"
+        },
+        {
           "line": 21,
           "exported": "from .evidence_world.contracts import digest, native_path"
         }
       ],
-      "extracted_sha256": "90138df44489003721f6cb11411d067936d5d26e846e2db07be605ca466f9d4c",
+      "extracted_sha256": "44dbc068f04480854767e04829fa8dfb8b1a078bac1a10146347f0576cd0ae76",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -4541,14 +4628,14 @@
       "export_sha256": "24ad9f93a3f2c07513bb617f103d1600c8f46c811c99d18b357f2d1e99cf5e99",
       "overlay": true,
       "trimmed_imports": [],
-      "upstream_sha256": "52c7566067cf0dda28626b6c4ed09f3c97d747f31b69d1f9a0c1cc43c3162114",
+      "upstream_sha256": "3ea5133a653188d5b6c887734aa274617913caa25d04b938969fffab4023739c",
       "extracted_sha256": "24ad9f93a3f2c07513bb617f103d1600c8f46c811c99d18b357f2d1e99cf5e99",
       "export_policy": "public-commentary-v1"
     },
     {
       "module": "pipeline.live_vod_finalize",
       "source_path": "pipeline/live_vod_finalize.py",
-      "source_sha256": "7ef0278c0e050180354e724bdf16f5b3e5b10f559948e3763cf16210436337a5",
+      "source_sha256": "7be65795753cdb1cf82013c40c535d67fe385a933f2548be4b066cd6629a78d4",
       "symbols": [
         "live_vod_codex_author_pin",
         "verified_live_transcript"
@@ -4560,6 +4647,7 @@
         "POLICY",
         "Path",
         "SUMMARY_VERSIONS",
+        "SummaryControlUnavailable",
         "_AUTHOR_PIN_OWNER",
         "_LIVE_VOD_CODEX_PIN",
         "_LiveVODCodexAuthorPin",
@@ -4572,8 +4660,11 @@
         "_codex_resume_grant",
         "_cues",
         "_current_codex_approval",
+        "_held_comparison_parent",
+        "_open_summary_control",
         "_queued_summary_from_config",
         "_queued_summary_generation",
+        "_queued_summary_job",
         "_reapproved_summary_matches",
         "_replay_qualified_handover_end",
         "_standing_codex_approval",
@@ -4582,7 +4673,10 @@
         "_verified_candidate_live_transcript",
         "annotations",
         "archive_folder",
+        "check_broadcast_stop_markers",
         "check_dispatch",
+        "check_summary_exclusion",
+        "check_summary_stop",
         "closing",
         "dataclass",
         "datetime",
@@ -4594,6 +4688,7 @@
         "local_file",
         "os",
         "re",
+        "read_broadcast_stop_marker",
         "sha",
         "sqlite3",
         "stat",
@@ -4602,7 +4697,7 @@
         "timezone",
         "verified_live_transcript"
       ],
-      "export_sha256": "628a051664cff55a27ed3fcf7d13796d7e196846cb6512bb9dca88245f76bb9a",
+      "export_sha256": "a5441993eab3d70f96cfbf611d1da85fae0f1edd46e47c24aba8aeeea8b0372c",
       "overlay": false,
       "trimmed_imports": [
         {
@@ -4614,13 +4709,13 @@
           "exported": "from .config import FULL_AUTHOR_PIPELINES"
         }
       ],
-      "extracted_sha256": "594d5f26708f2ddf70a4e7abc16d741a7888c2d22c74b2e7c65f09d68e18ae21",
+      "extracted_sha256": "accc775c70c98a07e1e49f981cea005ec0eb98b9e66d653bfe68db3887e37025",
       "export_policy": "public-commentary-v1"
     },
     {
       "module": "pipeline.live_vod_repair",
       "source_path": "pipeline/live_vod_repair.py",
-      "source_sha256": "d5d791ec1f5d228f80192633957f0264645a7e029197c381601018cbc250beda",
+      "source_sha256": "902f5c08c82ba3b2de2e9d75591fc34754bb113a348c3db14177e867d2b778c7",
       "symbols": [
         "CLOCK_PROOF_VERSION",
         "hls_window",
@@ -4632,8 +4727,16 @@
         "ANCHOR_MARGIN_SEC",
         "CLOCK_PROOF_VERSION",
         "EvidenceError",
+        "HTTPError",
+        "MediaToolError",
         "Path",
         "ReportPlaybackService",
+        "URLError",
+        "VodLookupUnavailable",
+        "_PendingPlaylist",
+        "_hls_origin",
+        "_metadata_failure_type",
+        "_playback_unavailable",
         "_remote_input_args",
         "_tool_paths",
         "annotations",
@@ -4652,19 +4755,22 @@
         "re",
         "read_terminal_hls_metadata",
         "repair",
+        "requests",
         "resolve_chzzk_source",
         "resolve_session",
         "run_ffmpeg",
         "same_chzzk_source",
         "select_anchors",
         "sha",
+        "socket",
         "sqlite3",
         "subprocess",
+        "urljoin",
         "urlsplit",
         "verify_live_vod",
         "wave"
       ],
-      "export_sha256": "8ba933ce589e68c9f4fa02c2259ec5821deb3a0f837dc6148a95208ee532a25a",
+      "export_sha256": "db7feed1c98f54532c3b94f63c42bba517db2be4f18272adaac1393f13ee0b7d",
       "overlay": false,
       "trimmed_imports": [
         {
@@ -4676,7 +4782,7 @@
           "exported": "from pathlib import Path"
         }
       ],
-      "extracted_sha256": "ac7f11efe0a35ce0442fce5d82e63363f0398b6e5334e0492dcf4dde11f68e07",
+      "extracted_sha256": "14be2de1a8fb43efef954f70a84faa8a2e3e20a04b9a7fcb6f670d36982de28c",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -4774,9 +4880,29 @@
       "export_policy": "public-commentary-v1"
     },
     {
+      "module": "pipeline.loki_skill_queue",
+      "source_path": "pipeline/loki_skill_queue.py",
+      "source_sha256": "e3141e5824d27bac408b2e33189e098b900aceb4d086d0c7477fabad85a629bf",
+      "symbols": [
+        "validated_writer_budget"
+      ],
+      "selected_symbols": [
+        "SETTLED_ORDINARY_ROLLOUT_INPUT_LIMIT",
+        "_validate_budget",
+        "annotations",
+        "automatic_author_budget",
+        "validated_writer_budget"
+      ],
+      "export_sha256": "44afe5abf32fd77ef9dd199ebbb5f43923087c6575406739cda1e8d6f48cf80e",
+      "overlay": false,
+      "trimmed_imports": [],
+      "extracted_sha256": "44afe5abf32fd77ef9dd199ebbb5f43923087c6575406739cda1e8d6f48cf80e",
+      "export_policy": "public-commentary-v1"
+    },
+    {
       "module": "pipeline.loki_version_policy",
       "source_path": "pipeline/loki_version_policy.py",
-      "source_sha256": "c1369cbfd01fc53ce8bb3630aa2c5fb30836bb3eb72ae6402517584de877e4c3",
+      "source_sha256": "41eb21ea3f88857edfc88195c71fe562467704f98f920e7e80d0547052c968a2",
       "symbols": [
         "current_pipeline",
         "new_job_defaults",
@@ -4804,10 +4930,79 @@
         "uses_loki_308_profile",
         "uses_loki_saved_html_presentation"
       ],
-      "export_sha256": "adb6002a347fbbf96f03229e1da23400fb897a3d80e5ca4d70451dcaa05a7856",
+      "export_sha256": "b284b8fc2a8ac295938ef7cbe706b0e18c6ba43c8442431debbd55e3dd8ce02f",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "adb6002a347fbbf96f03229e1da23400fb897a3d80e5ca4d70451dcaa05a7856",
+      "extracted_sha256": "b284b8fc2a8ac295938ef7cbe706b0e18c6ba43c8442431debbd55e3dd8ce02f",
+      "export_policy": "public-commentary-v1"
+    },
+    {
+      "module": "pipeline.loom",
+      "source_path": "pipeline/loom/__init__.py",
+      "source_sha256": "e2910a0712f6cb1eff528cc231a829bf991f3acb9234fb096618c1598aef7014",
+      "symbols": [
+        "*"
+      ],
+      "selected_symbols": [],
+      "export_sha256": "e2910a0712f6cb1eff528cc231a829bf991f3acb9234fb096618c1598aef7014",
+      "overlay": false,
+      "trimmed_imports": [],
+      "extracted_sha256": "e2910a0712f6cb1eff528cc231a829bf991f3acb9234fb096618c1598aef7014",
+      "export_policy": "public-commentary-v1"
+    },
+    {
+      "module": "pipeline.loom.linux_owner",
+      "source_path": "pipeline/loom/linux_owner.py",
+      "source_sha256": "97d1bc56227bc27b9bcdbf5ff0a7bb98959d5792450714c9907caf0e71c02a70",
+      "symbols": [
+        "DATA",
+        "is_linux_owner"
+      ],
+      "selected_symbols": [
+        "DATA",
+        "Path",
+        "ROLE_ENV",
+        "SOURCE",
+        "annotations",
+        "is_linux_owner",
+        "os",
+        "sys"
+      ],
+      "export_sha256": "e0e109c594d309b5472783addc4ccf073334de6bc6c253592d44cb12876576d4",
+      "overlay": false,
+      "trimmed_imports": [
+        {
+          "line": 9,
+          "exported": "from pathlib import Path"
+        }
+      ],
+      "extracted_sha256": "e0e109c594d309b5472783addc4ccf073334de6bc6c253592d44cb12876576d4",
+      "export_policy": "public-commentary-v1"
+    },
+    {
+      "module": "pipeline.maintenance_status_file",
+      "source_path": "pipeline/maintenance_status_file.py",
+      "source_sha256": "eb0b5aeca3a537df1604512e90611a3d8dcc1f529ec7fbbe14ebc210ec4a6adf",
+      "symbols": [
+        "_open_windows_reader"
+      ],
+      "selected_symbols": [
+        "_GENERIC_READ",
+        "_INVALID_HANDLE",
+        "_OPEN_EXISTING",
+        "_SHARE_READ_WRITE_DELETE",
+        "_kernel32",
+        "_open_windows",
+        "_open_windows_reader",
+        "cache",
+        "ctypes",
+        "os",
+        "wintypes"
+      ],
+      "export_sha256": "0fc002bfa81be8557492d79a43c4c30bf6a8d0843835c63dcf45fa5dadd35c06",
+      "overlay": false,
+      "trimmed_imports": [],
+      "extracted_sha256": "0fc002bfa81be8557492d79a43c4c30bf6a8d0843835c63dcf45fa5dadd35c06",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -4948,7 +5143,7 @@
     {
       "module": "pipeline.media_tools.executor",
       "source_path": "pipeline/media_tools/executor.py",
-      "source_sha256": "9abd7a9515d2998aac05044562569d2850409a7f00bfcf5ca05b69032c3fc868",
+      "source_sha256": "8f8418bf0eea6ac14ebd4edd2ff0364c73e2c8d13bfe990ed435de3f594422f8",
       "symbols": [
         "FRAME_PROFILES",
         "SharedSourcePool",
@@ -5008,10 +5203,10 @@
         "timezone",
         "urlsplit"
       ],
-      "export_sha256": "fe4185591759dffadac70716631fae902276d4f3b8982833be7222b8e9fa1577",
+      "export_sha256": "73de9bc142506aad5b2fb5263d82add5e25b6e43b89c8cab6f21b41d2a36dabd",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "fd0910c0f21d04a639c760ef16980946e5175f1d2dcd07807b37139fb2a1eb23",
+      "extracted_sha256": "cecd4678ae7a3d65f19fb65423c11518d25cf1215264c6f7bcdbc34936f2d81f",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -5137,6 +5332,55 @@
       "export_policy": "public-commentary-v1"
     },
     {
+      "module": "pipeline.nemotron_turn_worker",
+      "source_path": "pipeline/nemotron_turn_worker.py",
+      "source_sha256": "55d78449ce9018df09810906517de5dd82214603fa48aa8cef008445f240d147",
+      "symbols": [
+        "MODEL_HASHES",
+        "MODEL_REVISION",
+        "_infer",
+        "_read_wav"
+      ],
+      "selected_symbols": [
+        "MODEL_HASHES",
+        "MODEL_REVISION",
+        "Path",
+        "_infer",
+        "_read_wav",
+        "annotations",
+        "math",
+        "wave"
+      ],
+      "export_sha256": "a7a1e8e6f04401ed9a1e634d283fa8fa9e0e462b59626925da04732607cc1536",
+      "overlay": false,
+      "trimmed_imports": [],
+      "extracted_sha256": "8fa9dafcc26c1344d773bed7cac2cd66b800b77ed16ce1ed59e466eb326eb1c7",
+      "export_policy": "public-commentary-v1"
+    },
+    {
+      "module": "pipeline.nemotron_turns",
+      "source_path": "pipeline/nemotron_turns.py",
+      "source_sha256": "c1c1a1fa3b4a597d6c1498d7d2e5265c61bad2189ab15e8d876b688c7af72e90",
+      "symbols": [
+        "build_independent_turn_routes"
+      ],
+      "selected_symbols": [
+        "Mapping",
+        "NemotronTurnUnavailable",
+        "Sequence",
+        "_merge_route_parts",
+        "_validated_evidence",
+        "annotations",
+        "build_independent_turn_routes",
+        "math"
+      ],
+      "export_sha256": "c6106eec04a37f2dd6b65b9c1a71aa6889a53fcffeb968f02aa8aabdf48e71d9",
+      "overlay": false,
+      "trimmed_imports": [],
+      "extracted_sha256": "c6106eec04a37f2dd6b65b9c1a71aa6889a53fcffeb968f02aa8aabdf48e71d9",
+      "export_policy": "public-commentary-v1"
+    },
+    {
       "module": "pipeline.outline",
       "source_path": "pipeline/outline/__init__.py",
       "source_sha256": "de32c13dc16c84f4a9d82954048e54e444d5c17d8854b0e3543dd4e2015d7a2e",
@@ -5219,7 +5463,7 @@
     {
       "module": "pipeline.outline.navigation",
       "source_path": "pipeline/outline/navigation.py",
-      "source_sha256": "a11fc1fceaae45f6968fb7ec293f391cdcc8ceb665e1b610f380c9f454ce19d9",
+      "source_sha256": "e8bde3c367b5e84480da63aad13455e2776cc953987540e8129747af649a7afb",
       "symbols": [
         "FIRST_LOOK_CONTEXT_SEC",
         "SOURCE_FAMILIES",
@@ -6171,9 +6415,13 @@
     {
       "module": "pipeline.speaker_turns",
       "source_path": "pipeline/speaker_turns.py",
-      "source_sha256": "fb6d60fe68e6b552a9ce9516c933081380b8fa1d4a024fcae8d99abc730357f5",
+      "source_sha256": "68b49dfd6b6a8146c4a1c1873042f2942e611d60933b9d10c63f5cad0643649e",
       "symbols": [
+        "FRAME_SEC",
+        "MIN_APPLIED_SEPARATION_SEC",
+        "derive_anonymous_evidence",
         "detect_anonymous_turns",
+        "fuse_anonymous_evidence",
         "split_entries_at_anonymous_turns",
         "write_metadata"
       ],
@@ -6251,11 +6499,11 @@
         "validate_diarization",
         "write_metadata"
       ],
-      "export_sha256": "3e13928a2bbefcaafe17c9c3a95a99bead894fcc3877bfb598835f76ed8499d6",
+      "export_sha256": "79f1cdf6ed1b4fe762c60d21ee473f4bf03ca7746d1d455de8e26449889f35dc",
       "overlay": true,
       "trimmed_imports": [],
       "upstream_sha256": "43f6395f7ce900680715c1ef797bba339e6a47f7d9ca123709ca8cfbac52017e",
-      "extracted_sha256": "3e13928a2bbefcaafe17c9c3a95a99bead894fcc3877bfb598835f76ed8499d6",
+      "extracted_sha256": "79f1cdf6ed1b4fe762c60d21ee473f4bf03ca7746d1d455de8e26449889f35dc",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -6300,51 +6548,96 @@
       "source_path": "pipeline/streamer_vocab.py",
       "source_sha256": "e3e46d3fac9752ab0ef8338a6d967a7867b59f6df813e2fbd999232ad509262e",
       "symbols": [
+        "*",
         "load_vocab",
         "save_vocab"
       ],
       "selected_symbols": [
         "Any",
+        "CANONICAL_VOCAB_RELATIVE",
         "CONTEXT_ALIAS_SCHEMA_VERSION",
         "Path",
         "VOCAB_ACTIVATION_MODES",
         "VOCAB_DIR_DEFAULT",
+        "VOCAB_MIGRATION_SCHEMA_VERSION",
+        "VOCAB_SOURCE_STATUS_SCHEMA_VERSION",
+        "_ACTION_FOLLOW_RE",
+        "_ACTION_PREFIX_RE",
         "_ALLOWED_CONTEXTS",
         "_APPLICABLE_SURFACES",
         "_CODE_LIKE_VOCAB_RE",
+        "_DOMAIN_HINT_RE",
         "_FEEDBACK_EVENT_TYPES",
         "_FORBIDDEN_CONTEXTS",
+        "_GENERIC_CONTEXT_TERMS",
+        "_GENERIC_SUFFIX_RE",
+        "_JAMO_RE",
         "_PROMPT_LIKE_RE",
+        "_QUOTED_SPAN_RE",
+        "_ROLE_FOLLOW_RE",
+        "_SUGGESTION_SCORE_MIN",
+        "_TOKEN_RE",
+        "_USEFUL_PHRASE_TAILS",
         "_bounded_text",
         "_context_alias_hash",
+        "_context_candidate_terms",
+        "_context_content_text",
+        "_context_match_kind",
+        "_context_snippet",
         "_empty_activation",
+        "_entry_activation_matches",
+        "_feedback_state",
+        "_is_generic_candidate",
+        "_load_vocab_state",
+        "_looks_domain_specific",
+        "_looks_useful_phrase",
         "_normalize",
         "_normalize_activation",
         "_normalize_context_alias",
         "_normalize_feedback",
         "_normalize_iso_date",
         "_normalize_string_list",
+        "_observed_date",
         "_safe_channel_id",
         "_safe_int",
         "_safe_vocab_phrase",
+        "_score_candidate",
+        "_semantic_vocab_payload",
+        "alias_replacements",
         "annotations",
+        "apply_context_aliases",
+        "apply_vocab_migration",
+        "build_context_alias_markdown_shadow",
         "date",
         "datetime",
         "empty_vocab",
         "hashlib",
         "json",
+        "list_effective_vocabs",
+        "list_vocabs",
+        "load_effective_vocab",
         "load_vocab",
         "logger",
         "logging",
+        "normalize_vocab",
+        "partition_whitelist_terms",
+        "preview_vocab_migration",
         "re",
+        "record_feedback",
+        "resolve_vocab_roots",
+        "rollback_vocab_migration",
         "save_vocab",
+        "suggest_recurring_context_terms",
         "timezone",
-        "vocab_path"
+        "update_vocab_feedback",
+        "vocab_content_hash",
+        "vocab_path",
+        "whitelist_terms"
       ],
-      "export_sha256": "6d363b9f069367062f209de35105eeba00a074147eb004f52a011f63abf27819",
+      "export_sha256": "4286f419aba68394ac3d53507e3b886538b69699bf39a1b9ffb8059af3a4c80a",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "f538b6b4b169f01c2962868369e353cede87ca4177436cec69407b60b0784650",
+      "extracted_sha256": "9f8a6fc5c4aec1208223f590fe7cf42175ff869d14ae2f49cb3cc45cbd81dd1a",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -6539,6 +6832,35 @@
         }
       ],
       "extracted_sha256": "effc68a581ffd22a2615bdb159069a51f3f48f12effc01fb4387d9274ba8af8b",
+      "export_policy": "public-commentary-v1"
+    },
+    {
+      "module": "pipeline.subtitle_enhancement.turn_union",
+      "source_path": "pipeline/subtitle_enhancement/turn_union.py",
+      "source_sha256": "2bc3e858201d580ee560396501921e1125f7243b10070e093562fa0f579bf9e3",
+      "symbols": [
+        "IndependentSafeTurnUnion"
+      ],
+      "selected_symbols": [
+        "FRAME_SEC",
+        "INDEPENDENT_SAFE_TURN_UNION_POLICY",
+        "IndependentSafeTurnUnion",
+        "MIN_APPLIED_SEPARATION_SEC",
+        "Mapping",
+        "Sequence",
+        "_ROUTE_ORDER",
+        "_approved_boundaries",
+        "_baseline",
+        "_dedupe_approved_boundaries",
+        "annotations",
+        "defaultdict",
+        "math",
+        "split_entries_at_anonymous_turns"
+      ],
+      "export_sha256": "e475f134af348576d7097915ea34efb9550b9987bc9793e1db9e79f6fda5b17b",
+      "overlay": false,
+      "trimmed_imports": [],
+      "extracted_sha256": "5c5796cf6f13d66dfcd9a46c888e5189aef024e3b2f6c049262ddc235383a8c5",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -7210,7 +7532,7 @@
     {
       "module": "pipeline.summary.report_generation",
       "source_path": "pipeline/summary/report_generation.py",
-      "source_sha256": "1b81eebbfe5f902f570b611267bce31b6ce46ae4e002b7e9ed99a0a21cbb5efd",
+      "source_sha256": "52c6003f7cb4bc09f34ba923ebf64d56fe502a52398a5dc6120e47bb5366196b",
       "symbols": [
         "_viewer_clip_window_provenance",
         "generate_reports"
@@ -7246,6 +7568,7 @@
         "_is_runtime_candidate_output_dir",
         "_register_generated_report_artifacts",
         "_repo_relative_output_path",
+        "_report_index_work_dir",
         "_resolve_artifact_repo_root",
         "_runtime_candidate_report_alias_path",
         "_source_id",
@@ -7259,6 +7582,7 @@
         "generate_reports",
         "hashlib",
         "is_eligible_in_vod_clip",
+        "json",
         "logger",
         "logging",
         "normalize_summary_pipeline_version",
@@ -7272,7 +7596,7 @@
         "timezone",
         "vod_report_run_id"
       ],
-      "export_sha256": "9dc8a93efcb07e3f2aed11f70bfb52c3f903af7fadea120f4253ff3129c3b2df",
+      "export_sha256": "f86ecfd34f1d898d8f2e03223999e778bc905496967c413c471bdab295560967",
       "overlay": false,
       "trimmed_imports": [
         {
@@ -7288,7 +7612,7 @@
           "exported": "from .payload import _MERGE_PROMPT_PATH"
         }
       ],
-      "extracted_sha256": "762ca50e0cad48745ee6e0db56ab174a6af464358b2e38260da75024295703ef",
+      "extracted_sha256": "e8ff3bb8adc33b1a1070127b1858125d2e1c8765b465fa7de87a29c858280829",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -7836,7 +8160,7 @@
     {
       "module": "pipeline.timeline_comment_collector",
       "source_path": "pipeline/timeline_comment_collector.py",
-      "source_sha256": "37192997d9a10a1f3a752ce4dff3ec338402fc00b04f1ecb805f4d638d0b94a0",
+      "source_sha256": "0d154fa585f797298f09ffa116d81f2fddf57d7c4e11694f6c94024c3c863f0a",
       "symbols": [
         "build_private_comment_semantic_context",
         "build_private_timeline_anchors_for_bundle",
@@ -7993,7 +8317,7 @@
     {
       "module": "pipeline.transcriber",
       "source_path": "pipeline/transcriber.py",
-      "source_sha256": "77fcab6ad1a245d474908836813d9a166ab410259648caacd1c8fabad0753e33",
+      "source_sha256": "d16f0df2e7411e47aa3f4417cce653a4b261d46bdf4d729a1b52c284a82c31a8",
       "symbols": [
         "transcribe_video"
       ],
@@ -8010,11 +8334,11 @@
         "time",
         "transcribe_video"
       ],
-      "export_sha256": "b3dfae7bd2a96ad22b592302ec506ed0b38b85485584d5e37ec0881ff1028df6",
+      "export_sha256": "f31f537a252e0d5e4d9f512f3b7e5edcceb5668140e73bda2a9eac9ded6d5bb5",
       "overlay": true,
       "trimmed_imports": [],
       "upstream_sha256": "743c8a45de1a0363d5c9b68971d8f656180c01765fa03195bd2f2e9e39709e37",
-      "extracted_sha256": "b3dfae7bd2a96ad22b592302ec506ed0b38b85485584d5e37ec0881ff1028df6",
+      "extracted_sha256": "f31f537a252e0d5e4d9f512f3b7e5edcceb5668140e73bda2a9eac9ded6d5bb5",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -8172,6 +8496,23 @@
       "export_policy": "public-commentary-v1"
     },
     {
+      "module": "pipeline.vod.outline",
+      "source_path": "pipeline/vod/outline.py",
+      "source_sha256": "5e7fb14f4a2125b07e2e5e12a7f4fa53e87f06103af4de4624c1906385b9d685",
+      "symbols": [
+        "automatic_author_budget"
+      ],
+      "selected_symbols": [
+        "annotations",
+        "automatic_author_budget"
+      ],
+      "export_sha256": "3909f6d2dfdcc0e37e25a34aab7cbb881bc24003c4bf2c1673db7c594b9605bc",
+      "overlay": false,
+      "trimmed_imports": [],
+      "extracted_sha256": "3909f6d2dfdcc0e37e25a34aab7cbb881bc24003c4bf2c1673db7c594b9605bc",
+      "export_policy": "public-commentary-v1"
+    },
+    {
       "module": "pipeline.vod.process",
       "source_path": "pipeline/vod/process.py",
       "source_sha256": "033d206873521d88683417d1d61fb2e0c5dbbac83903d4135fc5a905bb85d717",
@@ -8186,25 +8527,25 @@
       "export_sha256": "cc0877334dc22bf170b12ef3c2cc380a08b37b033ca78140153a1bb1c46bca3f",
       "overlay": true,
       "trimmed_imports": [],
-      "upstream_sha256": "cf8a7e94aa7914a7306f2a9e273511609d3f4d103809fa078b6c965b2ab69d6c",
+      "upstream_sha256": "02ea8e2e31852bb174b2e49ec2b6aa4c1801d51b4457881d5d8411f69d4c72c9",
       "extracted_sha256": "cc0877334dc22bf170b12ef3c2cc380a08b37b033ca78140153a1bb1c46bca3f",
       "export_policy": "public-commentary-v1"
     },
     {
       "module": "pipeline.vod_proposals",
       "source_path": "pipeline/vod_proposals.py",
-      "source_sha256": "fad7fdd3721d71641e8d4f46b54677f42191a181809ab606d8a3c154c8da9655",
+      "source_sha256": "8a5928ae7b5399836c939cc86b2da23f13c81d330af13d3b5a90788a3066c451",
       "symbols": [
         "source_ready"
       ],
       "selected_symbols": [
         "source_ready"
       ],
-      "export_sha256": "701a2fd72b1de2abf8930fd08e151ef6f6dcd458cb12130e8eeb18ca4a0091ab",
+      "export_sha256": "2cf85a766cc8ac5799838bffa24f02ebfbafad3a0baad436eedd7bb49ac836b9",
       "overlay": true,
       "trimmed_imports": [],
-      "upstream_sha256": "a3c73d4acbbcaca64cc10d4727582967c7b081a484bb7019942680948956fa47",
-      "extracted_sha256": "504a2c397ff27fe855dc17b0c30f85dbbef70641089d5dad61b678086e308ab9",
+      "upstream_sha256": "c7fc2a1d9c5f1cf8d2e8ca3f56a2bb6810f7e80a12e70a59a0d04ac041ceb629",
+      "extracted_sha256": "5b48b4bddd4021d3acb305422b4e75992dc6591325bfb986428a9bba199098d5",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -8620,6 +8961,7 @@
       "source_path": "scripts/admin/live_monitor_vod.py",
       "source_sha256": "1c625626c170b70b22c25a1d69658041d18f31742b5ccdf71b57e9ddd7a76001",
       "symbols": [
+        "VodLookupUnavailable",
         "public_vod_metadata",
         "verify_live_vod"
       ],
@@ -8957,13 +9299,14 @@
     {
       "module": "transcribe",
       "source_path": "transcribe.py",
-      "source_sha256": "072d03a594031a146d937c9e3eaccc71ae5cf84e6c1ed8e9b78bcdebfb1401a8",
+      "source_sha256": "26f2cabbd5ed4fa0a21b92367ac403a7fcfe9d5459a43025b3e61afe93d4a2f2",
       "symbols": [
         "run_caption_generation"
       ],
       "selected_symbols": [
         "COMPRESSION_RATIO_THRESHOLD",
         "Counter",
+        "DEFAULT_WHISPER_INITIAL_PROMPT",
         "FFMPEG",
         "FFPROBE",
         "MAX_CHARS_PER_LINE",
@@ -9035,11 +9378,11 @@
         "write_srt",
         "zlib"
       ],
-      "export_sha256": "0ed5622194800eb3fb760971d7b854646b2f854f482ed71579dc1b1d8652d519",
+      "export_sha256": "37864fb7fa09bfffe3cae615a1ac65b794e5aecd4f5470d2dea97572c1365918",
       "overlay": true,
       "trimmed_imports": [],
       "upstream_sha256": "b59a185d54dbd2e5044873783f5ec90e2156482714c5675c5e4f407aa8fe5ab7",
-      "extracted_sha256": "b4e61d2f5b165e57297a1a99d9200e0a1864a460f893aa44db15fd56f899f591",
+      "extracted_sha256": "e90e4a16324a24454c0f1a5b50e8cf7f5ac35cdab86c6713e416f5e8544522fe",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -9182,8 +9525,8 @@
     },
     {
       "source_path": "scripts/admin/static/report_distribution.js",
-      "source_sha256": "f258fb76caf22fc4257da2f79835cac022e69fa63ca99d29e38803c217a14b3f",
-      "export_sha256": "f258fb76caf22fc4257da2f79835cac022e69fa63ca99d29e38803c217a14b3f"
+      "source_sha256": "134a91c475e3a67ef343905b45c13f59967f189ef19d48a59fe4306d8683946b",
+      "export_sha256": "134a91c475e3a67ef343905b45c13f59967f189ef19d48a59fe4306d8683946b"
     },
     {
       "source_path": "scripts/admin/static/report_lifecycle.js",
@@ -9250,12 +9593,12 @@
     },
     {
       "source_path": "scripts/admin/static/report_workspace.js",
-      "source_sha256": "b4706e7a2b3e2c255c91033e4b1a7d6b4e42ab0c33ebd467a1ba5dea23481f71",
+      "source_sha256": "214a519f12319fce6d1b8a35c29f8b599b70850884ec8190c366dc7adb68ad0e",
       "export_sha256": "ef5c72aaf1b4cc89267fcebe056edbd73c71e1a5f981a4a7ea66fe17515ca0c7",
       "asset_overlay": true,
-      "raw_source_sha256": "b4706e7a2b3e2c255c91033e4b1a7d6b4e42ab0c33ebd467a1ba5dea23481f71",
+      "raw_source_sha256": "214a519f12319fce6d1b8a35c29f8b599b70850884ec8190c366dc7adb68ad0e",
       "overlay_sha256": "ef5c72aaf1b4cc89267fcebe056edbd73c71e1a5f981a4a7ea66fe17515ca0c7",
-      "extracted_sha256": "b4706e7a2b3e2c255c91033e4b1a7d6b4e42ab0c33ebd467a1ba5dea23481f71"
+      "extracted_sha256": "214a519f12319fce6d1b8a35c29f8b599b70850884ec8190c366dc7adb68ad0e"
     },
     {
       "source_path": "scripts/admin/static/report_workspace_history.js",
@@ -9318,8 +9661,8 @@
     },
     {
       "source_path": "vendor/chat-analyze-engine/config/loki_versions.json",
-      "source_sha256": "bb5af684abd1e8f2959379e9f32badbee15bd5e32dc4601fb83aa03014d408fc",
-      "export_sha256": "bb5af684abd1e8f2959379e9f32badbee15bd5e32dc4601fb83aa03014d408fc"
+      "source_sha256": "f195e41b5a1e183ffe051655b8f84205f5348d9c23f71c6c7cef8ce20a4002f8",
+      "export_sha256": "f195e41b5a1e183ffe051655b8f84205f5348d9c23f71c6c7cef8ce20a4002f8"
     },
     {
       "source_path": "vendor/loki-page-template/provenance.json",
@@ -9613,26 +9956,26 @@
     },
     {
       "source_path": "speech_setup.py",
-      "source_sha256": "c53f14469ae3d63222723f749fb4531eddaa7c573d452d95b7731e42388901fb",
-      "export_sha256": "c53f14469ae3d63222723f749fb4531eddaa7c573d452d95b7731e42388901fb",
+      "source_sha256": "ce5945e10a1cc682a0e7f5a3e9865e855bdd9bee30a7570f52ae1fc292a4401f",
+      "export_sha256": "ce5945e10a1cc682a0e7f5a3e9865e855bdd9bee30a7570f52ae1fc292a4401f",
       "origin": "release_support",
-      "extracted_sha256": "c53f14469ae3d63222723f749fb4531eddaa7c573d452d95b7731e42388901fb",
+      "extracted_sha256": "ce5945e10a1cc682a0e7f5a3e9865e855bdd9bee30a7570f52ae1fc292a4401f",
       "export_policy": "public-commentary-v1"
     },
     {
       "source_path": "transcribe_source.py",
-      "source_sha256": "0bf094ba21675769878f5f507ce13ea65dc1ebba5af88adf65a5e42408e7dd55",
-      "export_sha256": "d75b5b522a8c426fc110d1524ef5540bdded67fc4a4e40e53023eab85388d7d6",
+      "source_sha256": "7c7e0070b7fb0c843aa9327ce13a7c677391310c220616eb3a4c33db546be5e1",
+      "export_sha256": "e656ffa4b9ffbc71b906db1914f7c9aa0658a5e4dcb9cf6fb19df8616ef752aa",
       "origin": "release_support",
-      "extracted_sha256": "0bf094ba21675769878f5f507ce13ea65dc1ebba5af88adf65a5e42408e7dd55",
+      "extracted_sha256": "7c7e0070b7fb0c843aa9327ce13a7c677391310c220616eb3a4c33db546be5e1",
       "export_policy": "public-commentary-v1"
     },
     {
       "source_path": "source_acquire.py",
-      "source_sha256": "fcd0fb22a153e440e112f71fd316487bf06fe23fe19362a756fa79d025374e56",
-      "export_sha256": "1920157a4d93e56c0164362be3948d4ac38f5611146d0bd9d044d5ac69441623",
+      "source_sha256": "2bef136029080cb3bf1d8c6bf76248000d12b186ba4212d2abe0ae129af9b9a6",
+      "export_sha256": "fe8f080806e39c057c71642e9241b705c62b4361df88053b2a70c87de12259cf",
       "origin": "release_support",
-      "extracted_sha256": "fcd0fb22a153e440e112f71fd316487bf06fe23fe19362a756fa79d025374e56",
+      "extracted_sha256": "2bef136029080cb3bf1d8c6bf76248000d12b186ba4212d2abe0ae129af9b9a6",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -9729,6 +10072,7 @@
     "errno",
     "fcntl",
     "functools",
+    "gc",
     "glob",
     "hashlib",
     "heapq",
@@ -9792,6 +10136,6 @@
     "yt_dlp",
     "zlib"
   ],
-  "source_commit": "2363797ca229b385b7b58f1ca5cfa3103a91bbe2",
-  "version": "3.0.9.4"
+  "source_commit": "6a5fe7d63403945cc09fc2f818f5139789eff8db",
+  "version": "3.0.9.5"
 }

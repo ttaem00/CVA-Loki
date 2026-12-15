@@ -148,7 +148,8 @@
       const data = await fetchNaverCafeDraft();
       if (naverCafePreviewBodyEl) naverCafePreviewBodyEl.innerHTML = data.html || '표시할 카페 초안이 없습니다.';
       if (naverCafePreviewBoxEl) { naverCafePreviewBoxEl.open = true; naverCafePreviewBoxEl.querySelector('summary').textContent = '카페 글 초안 보기'; }
-      setNaverCafeStatus('현재 편집안으로 카페 초안을 만들었습니다. 아래 내용과 게시 대상을 확인하세요.', 'ok');
+      if (data.posting_mode === 'blocked') setNaverCafeStatus(data.manager_message, 'warn');
+      else setNaverCafeStatus('현재 편집안으로 카페 초안을 만들었습니다. 아래 내용과 게시 대상을 확인하세요.', 'ok');
       return data;
     }
 
@@ -217,7 +218,10 @@
           });
         });
         chzzkCommentDraftListEl.querySelectorAll('[data-open-chzzk-draft]').forEach((btn) => {
-          btn.addEventListener('click', () => openChzzkCommentWriter(btn.dataset.openChzzkDraft || ''));
+          const target = btn.dataset.openChzzkDraft;
+          if (!target) { btn.disabled = true; return; }
+          btn.addEventListener('click', () => openChzzkCommentWriter(target)
+            .catch(error => setChzzkCommentStatus(error.message, 'err')));
         });
         setChzzkCommentStatus(data.manager_message || `VOD별 전체 방송 목차 ${drafts.length}개를 만들었습니다.`, 'ok');
         return;
@@ -370,14 +374,23 @@
         cafeDialogOpener = separateIntent ? cafeNewIntentBtn : naverCafePostBtn;
         cafeDialogSnapshot = {key:cafeContentKey(), md:mdEditor.value, ct_disabled:!ctEnabledCheckbox.checked,
           confirmation:data.confirmation, prior_unknown_id:uncertain ? data.cafe_state.submission?.id || '' : '', uncertain};
-        document.getElementById('naverCafeConfirmDestination').textContent = data.destination?.manager_label || '현재 카페 설정';
+        const target = data.destination?.verified_target;
+        const label = data.destination?.manager_label || '현재 카페 설정';
+        document.getElementById('naverCafeConfirmDestination').textContent = target
+          ? `${label} · 카페 번호 ${target.club_id} · 게시판 번호 ${target.menu_id}` : label;
         document.getElementById('naverCafeConfirmContent').textContent = data.title || '현재 편집안';
         document.getElementById('naverCafeConfirmPreview').open = false;
         document.getElementById('naverCafeConfirmPreviewBody').innerHTML = data.html || '초안 내용을 표시하지 못했습니다.';
-        document.getElementById('naverCafeConfirmMode').textContent = data.posting_mode === 'modify' ? '확인된 기존 글 수정' : '확인한 카페에 새 글 게시';
+        const modify = data.posting_mode === 'modify';
+        let mode = modify ? '확인된 기존 글 수정' : '확인한 카페에 새 글 게시';
+        if (target && modify) mode = '기존 글을 수정합니다. 해당 글이 없으면(404·410) 이 게시판에 새 글을 게시합니다.';
+        if (target && !modify && (data.cafe_state.post?.article_id || data.cafe_state.post?.article_url || data.cafe_state.post?.modify_url)) {
+          mode = '이전 글이 있지만 같은 게시판의 수정 대상인지 확인할 수 없습니다. 이전 글은 그대로 두고 새 글을 게시합니다.';
+        }
+        document.getElementById('naverCafeConfirmMode').textContent = mode;
         document.getElementById('naverCafeConfirmUnknown').hidden = !uncertain;
         if (cafeUnknownCheck) cafeUnknownCheck.checked = false;
-        cafeConfirmSubmit.textContent = data.posting_mode === 'modify' ? '기존 글 반영' : '카페에 게시';
+        cafeConfirmSubmit.textContent = modify ? (target ? '기존 글 수정, 없으면 새로 게시' : '기존 글 반영') : '카페에 게시';
         cafeConfirmSubmit.disabled = uncertain;
         cafeDialog.showModal();
         cafeConfirmCancel.focus();
@@ -433,8 +446,11 @@
           controls:[naverCafePostBtn,naverCafeFillDraftBtn,naverCafeCopyBtn,naverCafePreviewBtn,document.getElementById('saveBtn'),document.getElementById('previewBtn'),document.getElementById('reloadBtn'),publishBtn,ctEnabledCheckbox],
           returnFocusEl:naverCafeFillDraftBtn},async () => {
           const data = await api('/api/naver-cafe/fill-draft',{method:'POST',body:JSON.stringify(snapshot)});
-          if (data.cafe_state) applyNaverCafePostState(data.cafe_state.post,data.cafe_state);
-          setNaverCafeStatus(data.manager_message || '작성창의 초안 상태를 확인하세요.',data.ok === true ? 'ok' : 'warn');
+          if (data?.cafe_state?.base === base) applyNaverCafePostState(data.cafe_state.post,data.cafe_state);
+          const message = data?.base === base && typeof data.manager_message === 'string' && data.manager_message;
+          const filled = data?.ok === true && data.schema_version === 'naver_cafe_draft_fill_result.v1';
+          if (message && (filled || data.ok === false)) setNaverCafeStatus(message,filled ? 'ok' : 'warn');
+          else setNaverCafeStatus('초안 입력을 확인하지 못했습니다. ‘HTML 복사’를 이용하세요.','warn');
         });
       } finally { cafeActionPending = false; refreshCafeEligibility(); }
     }
@@ -446,7 +462,7 @@
       const reloadBtnEl = document.getElementById('reloadBtn');
       return runBusyTask({
         title: 'CHZZK 댓글창 여는 중',
-        message: '네이버 로그인 크롬에서 VOD를 열고 댓글 텍스트를 채웁니다. 등록 버튼은 누르지 않습니다.',
+        message: '전용 브라우저에서 VOD를 열고 댓글 텍스트를 채웁니다. 등록 버튼은 누르지 않습니다.',
         controls: [chzzkCommentFillBtn, chzzkCommentCopyBtn, chzzkCommentPreviewBtn, saveBtnEl, previewBtnEl, reloadBtnEl, publishBtn, ctEnabledCheckbox],
         returnFocusEl: chzzkCommentFillBtn,
       }, async () => {
@@ -460,8 +476,16 @@
             target_video_no: targetVideoNo || '',
           }),
         });
-        const result = data.result || {};
-        const inserted = !!result.comment_inserted;
+        const result = data?.result || {};
+        const message = typeof data?.manager_message === 'string' ? data.manager_message : '';
+        const inserted = result.comment_inserted === true;
+        if (data?.ok !== true || data.base !== base || result.ok !== true || result.submit_attempted !== false
+            || (targetVideoNo && String(data.video_no) !== String(targetVideoNo))
+            || (!inserted && result.clipboard_set !== true)) {
+          setChzzkCommentStatus(data?.ok === false && message
+            ? message : '댓글 입력을 확인하지 못했습니다. ‘새로고침’을 눌러 현재 목차를 확인하세요.', 'warn');
+          return;
+        }
         chzzkCommentDraft = {
           text: result.comment_text || (chzzkCommentDraft && chzzkCommentDraft.text) || '',
           vod_url: data.vod_url,
@@ -469,7 +493,7 @@
         chzzkDraftKey = '';
         setChzzkCommentStatus(
           inserted
-            ? 'CHZZK 댓글창에 전체 방송 목차를 채웠습니다. CHZZK 화면에서 확인한 뒤 등록하세요.'
+            ? message || 'CHZZK 댓글창에 전체 방송 목차를 채웠습니다. CHZZK 화면에서 확인한 뒤 등록하세요.'
             : 'CHZZK VOD를 열고 텍스트를 클립보드에 복사했습니다. 댓글창에 붙여넣은 뒤 등록하세요.',
           inserted ? 'ok' : 'warn'
         );

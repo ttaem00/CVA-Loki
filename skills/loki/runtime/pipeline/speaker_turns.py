@@ -339,7 +339,7 @@ def confirm_reference_turns(audio_path: str | os.PathLike[str], raw_by_backend: 
             confirmed.append(round(absolute, 3))
     return (confirmed, {**base, 'status': 'confirmed' if confirmed else 'unchanged', 'reason': 'bounded_target_flip' if confirmed else 'confidence_or_margin_not_met', 'eligible_candidate_count': len(eligible), 'scored_candidate_count': len(prepared), 'confirmed_count': len(confirmed), 'confirmed_transitions': confirmed})
 
-def detect_anonymous_turns(audio_path: str | os.PathLike[str], output_prefix: str | os.PathLike[str], *, time_offset: float=0.0, sortformer_executable_path: str | os.PathLike[str] | None=None, sortformer_model_path: str | os.PathLike[str] | None=None, reference_profile=None, reference_score_fn=None, cancel_event=None) -> dict:
+def detect_anonymous_turns(audio_path: str | os.PathLike[str], output_prefix: str | os.PathLike[str], *, time_offset: float=0.0, sortformer_executable_path: str | os.PathLike[str] | None=None, sortformer_model_path: str | os.PathLike[str] | None=None, sortformer_device: str | None=None, reference_profile=None, reference_score_fn=None, cancel_event=None) -> dict:
     """Run detectors, project anonymous evidence, and remove raw speaker IDs.
 
     The detector CLIs require temporary JSON files.  They are an internal
@@ -358,7 +358,7 @@ def detect_anonymous_turns(audio_path: str | os.PathLike[str], output_prefix: st
             except SpeakerTurnUnavailable as exc:
                 errors['sortformer'] = str(exc)
             else:
-                jobs['sortformer'] = pool.submit(run_sortformer, audio_path, raw_paths[1], executable_path=sortformer_executable_path, model_path=sortformer_model_path, cancel_event=cancel_event)
+                jobs['sortformer'] = pool.submit(run_sortformer, audio_path, raw_paths[1], executable_path=sortformer_executable_path, model_path=sortformer_model_path, device=sortformer_device, cancel_event=cancel_event)
             evidence = {}
             raw_by_backend = {}
             for name, future in jobs.items():

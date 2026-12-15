@@ -54,6 +54,8 @@ Evidence World의 `_pageindex/markdown.py`는 VectifyAI/PageIndex의 순수 Mark
 | 모델 SDK | [Transformers 5.19.0](https://github.com/huggingface/transformers/tree/v5.19.0)와 [sentence-transformers 6.1.0](https://github.com/huggingface/sentence-transformers/tree/v6.1.0)을 사용하며 각 프로젝트의 Apache-2.0 고지를 따릅니다. |
 | 벡터·오디오·기본 처리 | [LanceDB](https://github.com/lancedb/lancedb), [Apache Arrow/PyArrow](https://arrow.apache.org/), soundfile·torchcodec·librosa·soxr 및 numpy·requests·Beautiful Soup·Pillow를 사용합니다. 설치 버전은 requirements와 설치 결과에 기록하며 각 패키지의 라이선스·의존 바이너리 고지가 적용됩니다. |
 
+별도로 가져오는 [NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization/tree/f667ed73aee57d40cc39428eb768b4fd87a0a29e) 모델에는 [NVIDIA Open Model License Agreement 1.1](https://openmdw.ai/license/1-1/)이 적용됩니다. 모델 파일은 Loki ZIP에 포함하지 않으며 기본 설치에서도 내려받지 않습니다.
+
 plugin 모드에서 필요한 경우 npm으로 설치하는 [OpenAI Codex CLI](https://github.com/openai/codex)는
 설치·조회용 도구입니다. 해당 패키지의 라이선스와 제3자 고지를 유지하세요.
 현재 Codex 대화 서비스의 이용 조건은 로컬 소스 라이선스와 별개입니다.

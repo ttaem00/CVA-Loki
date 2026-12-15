@@ -30,19 +30,11 @@ from typing import Any, Callable, Iterable, Mapping
 
 import unicodedata
 
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-from .content_info import (
-    STATUS_APPROVED,
-    STATUS_DISABLED,
-    ContentInfoStore,
-    derive_display_name,
-    normalize_content_payload,
-    normalize_name,
-    normalize_reference_url,
-)
+from .content_info import STATUS_APPROVED, STATUS_DISABLED, ContentInfoStore, count_term_mentions, derive_display_name, normalize_content_payload, normalize_name, normalize_reference_url
 
 _LOG = logging.getLogger("pipeline.content_info_ingest")
 
@@ -279,6 +271,7 @@ def _fetch_single_attempt(url: str, *, timeout_seconds: int = 10) -> tuple[bool,
     return True, "ok", text
 
 def _fetch_host_bridge_reference(url: str, *, timeout_seconds: int = 22) -> tuple[bool, str, str]:
+    internal = bool(os.environ.get("CHZZ_LINUX_AUTOMATION_OWNER"))
     candidates: list[str] = []
     env_url = str(os.environ.get("CVA_HOST_PROVIDER_URL") or "").strip().rstrip("/")
     if env_url:
@@ -292,6 +285,8 @@ def _fetch_host_bridge_reference(url: str, *, timeout_seconds: int = 22) -> tupl
         "config": {"url": url},
     }).encode("utf-8")
     last_reason = "host_bridge_unavailable"
+    if internal:
+        candidates = ["http://127.0.0.1:8012"]
     for base in list(dict.fromkeys(candidates)):
         req = Request(
             base + "/automation-source-observe",
@@ -303,7 +298,14 @@ def _fetch_host_bridge_reference(url: str, *, timeout_seconds: int = 22) -> tupl
             },
             method="POST",
         )
-        opener = build_opener(ProxyHandler({}), _SafeRedirectHandler(max_hops=0))
+        if internal:
+            from .content_info_transport import private_content_reference_transport
+            try:
+                req, opener = private_content_reference_transport(req)
+            except (OSError, ValueError, RuntimeError):
+                return False, last_reason, ""
+        else:
+            opener = build_opener(ProxyHandler({}), _SafeRedirectHandler(max_hops=0))
         try:
             with opener.open(req, timeout=max(5, int(timeout_seconds))) as resp:
                 data = json.loads(resp.read(1_000_000).decode("utf-8", errors="replace"))
@@ -338,6 +340,8 @@ def _fetch_with_chrome_and_host_fallback(url: str, *, timeout_seconds: int = 22)
         return False, reason, ""
     if os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("CVA_ENABLE_CHROME_FALLBACK_IN_TESTS"):
         return False, reason, ""
+    if os.environ.get("CHZZ_LINUX_AUTOMATION_OWNER"):
+        return _fetch_host_bridge_reference(url, timeout_seconds=timeout_seconds)
     try:
         pkg = __package__ or "pipeline"
         auto_mod = importlib.import_module(f"{pkg}.automation_sources")
@@ -512,6 +516,27 @@ _GENERIC_TERM_HEADINGS = frozenset({
     "두번째 탐사 준비", "두번째 거점 시설", "로비와 거점", "장비 구매", "치료·우편·거점",
     "후원 연동(api)", "후원 연동", "참여 인원", "초대 현황", "공개 전 정보", "진행 과정", "여담",
     "개요", "파츠 클릭", "장착 완료", "기울기 모션", "p키", "맵 선택", "정보",
+})
+
+_KEYBIND_TERM_RE = re.compile(r"^[A-Za-z0-9]{1,4}\s*키$")
+
+_UI_ACTION_SUFFIX_RE = re.compile(
+    r"(?:클릭|우클릭|좌클릭|입력|선택|표시|초기화|완료|방향|모션|화면|버튼|조작|방법|단계)$"
+)
+
+_COMPOSITE_LIST_VOCAB_RE = re.compile(
+    r"(?:[·/]|(?:\s+(?:및|또는)\s+)|(?:[가-힣]{2,}(?:와|과)\s+[가-힣]{2,}))"
+)
+
+_GENERIC_GAMEPLAY_VOCAB_TERMS = frozenset({
+    "출발", "수색", "획득", "탈출", "귀환", "사망", "생존 탈출", "보존",
+    "생존자", "탐사 내구도", "가방", "스태미나", "복귀", "성장", "로비",
+    "거점", "거점 시설", "경매장", "파츠", "아이템", "장비", "무기", "창고", "상점",
+    "지도", "메뉴", "설정", "기본", "일반", "특수", "시작", "종료",
+    "성공", "실패", "입장", "퇴장", "대기", "준비", "이동", "공격",
+    "방어", "회복", "체력", "내구도", "규칙", "안내", "일정", "참가",
+    "운영", "제작", "진행", "참여", "목표", "보상", "결과", "상태",
+    "분류", "관련 문서", "구분", "명단",
 })
 
 def _split_compound_term_heading(title: str) -> list[str]:
@@ -927,9 +952,25 @@ def _split_title_and_alias(raw_title: str) -> tuple[str, list[str]]:
             deduped.append(alias[:80])
     return cleaned, deduped
 
-def _add_unique_terms(target: list[str], items: list[str], *, limit: int) -> None:
+def _is_ui_or_keybind_noise(term: str) -> bool:
+    clean = re.sub(r"\s+", " ", str(term or "")).strip()
+    if not clean:
+        return True
+    if _KEYBIND_TERM_RE.fullmatch(clean) or _UI_ACTION_SUFFIX_RE.search(clean):
+        return True
+    return normalize_name(clean) in _GENERIC_TERM_HEADINGS
+
+def _add_unique_terms(
+    target: list[str],
+    items: list[str],
+    *,
+    limit: int,
+    drop_ui_noise: bool = False,
+) -> None:
     seen = {normalize_name(row) for row in target}
     for item in items:
+        if drop_ui_noise and _is_ui_or_keybind_noise(item):
+            continue
         key = normalize_name(item)
         if key and key not in seen:
             seen.add(key)
@@ -1007,7 +1048,7 @@ def _extract_fields_from_lines(
                     current_section = "overview" if "공개 전" in heading_title or "소개" in heading_title else ""
                 else:
                     if current_section == "terms":
-                        _add_unique_terms(common_terms, _split_compound_term_heading(heading_title), limit=40)
+                        _add_unique_terms(common_terms, _split_compound_term_heading(heading_title), limit=40, drop_ui_noise=True)
                 if line.startswith("#") and not canonical_name:
                     main_title, extra_aliases = _split_title_and_alias(heading_title)
                     canonical_name = main_title[:120]
@@ -1131,7 +1172,7 @@ def _extract_fields_from_lines(
             elif key in {"진행방식", "운영방식"}:
                 overview_desc_parts.append(f"{labeled.group(1)}: {val}")
             elif key in {"용어", "규칙", "주요용어", "키워드"}:
-                _add_unique_terms(common_terms, _parse_list_items(val, limit=30), limit=40)
+                _add_unique_terms(common_terms, _parse_list_items(val, limit=30), limit=40, drop_ui_noise=True)
             elif key in {"설명", "개요"}:
                 overview_desc_parts.append(val)
             continue
@@ -1139,11 +1180,11 @@ def _extract_fields_from_lines(
         if current_section == "terms" and "\t" not in line and "|" not in line:
             term_bullet = re.match(r"^\s*[-*•]?\s*([A-Za-z0-9가-힣_ ]{2,40})\s*(?:[:：]|-|–|—)\s*(.+)$", line)
             if term_bullet and (line.startswith(("-", "*", "•")) or len(term_bullet.group(1).strip()) <= 24):
-                _add_unique_terms(common_terms, [term_bullet.group(1).strip()], limit=40)
+                _add_unique_terms(common_terms, [term_bullet.group(1).strip()], limit=40, drop_ui_noise=True)
                 desc_parts.append(f"{term_bullet.group(1).strip()}: {term_bullet.group(2).strip()}")
                 continue
             if line.startswith(("-", "*", "•")):
-                _add_unique_terms(common_terms, _parse_list_items(line.lstrip("-*• "), limit=15), limit=40)
+                _add_unique_terms(common_terms, _parse_list_items(line.lstrip("-*• "), limit=15), limit=40, drop_ui_noise=True)
                 continue
             if (
                 idx + 1 < len(lines)
@@ -1154,7 +1195,7 @@ def _extract_fields_from_lines(
                 and len(lines[idx + 1]) >= 15
                 and lines[idx + 1].endswith(("다.", "요."))
             ):
-                _add_unique_terms(common_terms, [line], limit=40)
+                _add_unique_terms(common_terms, [line], limit=40, drop_ui_noise=True)
                 continue
 
         if current_section == "units" and line.startswith(("-", "*", "•")) and "\t" not in line and "|" not in line:
@@ -1353,6 +1394,40 @@ def extract_content_card_draft(
         "warnings": warnings,
     }
 
+def is_vocab_worthy_content_term(term: str) -> bool:
+    """Filter generic UI instructions, keybinds, common verbs, and composite lists before vocab sync."""
+    clean = re.sub(r"\s+", " ", str(term or "")).strip()
+    if len(clean) < 2 or len(clean) > 40:
+        return False
+    if re.fullmatch(r"[\d\W_]+", clean):
+        return False
+    from . import streamer_vocab as _sv
+
+    if (
+        _sv._PROMPT_LIKE_RE.search(clean)
+        or _sv._CODE_LIKE_VOCAB_RE.search(clean)
+        or _sv._JAMO_RE.search(clean)
+    ):
+        return False
+    cf = clean.casefold()
+    norm = normalize_name(clean)
+    if (
+        cf in _GENERIC_GAMEPLAY_VOCAB_TERMS
+        or clean in _sv._GENERIC_CONTEXT_TERMS
+        or cf in _sv._GENERIC_CONTEXT_TERMS
+        or norm in _GENERIC_TERM_HEADINGS
+    ):
+        return False
+    if _sv._GENERIC_SUFFIX_RE.search(clean):
+        return False
+    if _KEYBIND_TERM_RE.fullmatch(clean):
+        return False
+    if _UI_ACTION_SUFFIX_RE.search(clean):
+        return False
+    if _COMPOSITE_LIST_VOCAB_RE.search(clean):
+        return False
+    return True
+
 def build_vocab_candidates_for_card(approved: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     raw_canonical = str(approved.get("canonical_name") or "").strip()
     leaf_canonical = raw_canonical.rsplit("/", 1)[-1].strip() if "/" in raw_canonical else raw_canonical
@@ -1384,7 +1459,7 @@ def build_vocab_candidates_for_card(approved: dict[str, Any]) -> tuple[list[dict
         })
     for term in approved.get("common_terms") or []:
         t = str(term or "").strip()
-        if t:
+        if t and is_vocab_worthy_content_term(t):
             candidates.append({
                 "term": t,
                 "aliases": [],
@@ -1419,23 +1494,60 @@ def sync_vocab_for_approved_card(
     """Additively sync conditional vocabulary for an approved card without ReportAdminApp."""
     clean_cid = str(channel_id or "").strip()
     if not clean_cid or not re.fullmatch(r"[A-Za-z0-9_-]{2,64}", clean_cid):
-        return {"ok": False, "reason": "invalid_channel_id", "added_terms": []}
+        return {"ok": False, "reason": "invalid_channel_id", "added_terms": [], "pruned_terms": []}
     if card.get("status") != STATUS_APPROVED or not isinstance(card.get("approved"), dict):
-        return {"ok": False, "reason": "card_not_approved", "added_terms": []}
+        return {"ok": False, "reason": "card_not_approved", "added_terms": [], "pruned_terms": []}
 
     from .streamer_vocab import load_vocab, save_vocab
 
     vocab_dir = Path(data_root).expanduser().resolve() / "streamer_vocab"
+    raw_canonical = str(card["approved"].get("canonical_name") or "").strip()
+    auto_term_note = f"{raw_canonical} 용어"[:240]
+    card_sync_note = f"콘텐츠 정보 카드 동기화: {raw_canonical}"[:240]
+    part_note_prefix = f"{raw_canonical} · " if raw_canonical else ""
     with _VOCAB_SYNC_LOCK:
         try:
             before = load_vocab(clean_cid, vocab_dir)
         except ValueError:
-            return {"ok": False, "reason": "invalid_channel_id", "added_terms": []}
+            return {"ok": False, "reason": "invalid_channel_id", "added_terms": [], "pruned_terms": [], "updated_terms": []}
 
         existing_whitelist = list(before.get("whitelist") or [])
-        existing_keys = {str(entry.get("term") or "").strip().casefold() for entry in existing_whitelist}
-        blacklist_keys = {str(term or "").strip().casefold() for term in (before.get("blacklist") or [])}
         candidates, activation = build_vocab_candidates_for_card(card["approved"])
+        kept_whitelist: list[dict[str, Any]] = []
+        pruned_terms: list[str] = []
+        updated_terms: list[str] = []
+        for entry in existing_whitelist:
+            term_val = str(entry.get("term") or "").strip()
+            act_obj = entry.get("activation") or {}
+            act_mode = str(act_obj.get("mode") or "").strip()
+            note_val = str(entry.get("note") or "").strip()
+            entry_aliases = entry.get("aliases") or []
+            if (
+                auto_term_note
+                and act_mode == "context"
+                and note_val == auto_term_note
+                and not entry_aliases
+                and not is_vocab_worthy_content_term(term_val)
+            ):
+                pruned_terms.append(term_val)
+                continue
+            belongs_to_card = bool(
+                raw_canonical
+                and act_mode == "context"
+                and (
+                    note_val == auto_term_note
+                    or note_val == card_sync_note
+                    or note_val.startswith(part_note_prefix)
+                )
+            )
+            if belongs_to_card and act_obj != activation:
+                kept_whitelist.append({**entry, "activation": dict(activation)})
+                updated_terms.append(term_val)
+            else:
+                kept_whitelist.append(entry)
+
+        existing_keys = {str(entry.get("term") or "").strip().casefold() for entry in kept_whitelist}
+        blacklist_keys = {str(term or "").strip().casefold() for term in (before.get("blacklist") or [])}
 
         added_entries: list[dict[str, Any]] = []
         skipped_existing: list[str] = []
@@ -1451,11 +1563,13 @@ def sync_vocab_for_approved_card(
                 continue
             added_entries.append(entry)
 
-        if not added_entries:
+        if not added_entries and not pruned_terms and not updated_terms:
             return {
                 "ok": True,
                 "channel_id": clean_cid,
                 "added_terms": [],
+                "pruned_terms": [],
+                "updated_terms": [],
                 "skipped_existing": skipped_existing,
                 "activation": activation,
             }
@@ -1465,7 +1579,7 @@ def sync_vocab_for_approved_card(
             {
                 **before,
                 "channel_name": channel_name or before.get("channel_name") or "",
-                "whitelist": [*existing_whitelist, *added_entries],
+                "whitelist": [*kept_whitelist, *added_entries],
             },
             vocab_dir,
         )
@@ -1473,6 +1587,8 @@ def sync_vocab_for_approved_card(
         "ok": True,
         "channel_id": clean_cid,
         "added_terms": [row["term"] for row in added_entries],
+        "pruned_terms": pruned_terms,
+        "updated_terms": updated_terms,
         "skipped_existing": skipped_existing,
         "activation": activation,
     }
@@ -1647,3 +1763,537 @@ def auto_ingest_memo_references(
             except Exception as exc:
                 _LOG.warning("auto vocab sync failed for %s: %s", cid, exc)
     return summary
+
+_SANDBOX_SERVER_CATEGORIES = frozenset({
+    "마인크래프트", "minecraft", "로블록스", "roblox", "팰월드", "palworld",
+    "러스트", "rust", "ark: survival ascended", "ark: survival evolved",
+    "gta", "grand theft auto v",
+})
+
+_GENERIC_ACTIVITY_NAME_BLOCKLIST = frozenset({
+    "아시아", "한국", "북미", "유럽", "일본", "글로벌", "테스트", "테섭", "본섭",
+    "공식", "사설", "디스코드", "치지직", "유튜브", "트위치", "스팀", "게임",
+    "신규", "신작", "점검", "오픈", "야생", "싱글", "멀티", "마인크래프트", "마크",
+    "발로란트", "배틀그라운드", "배그", "리그오브레전드", "리그 오브 레전드", "롤",
+    "로블록스", "오버워치", "아크", "러스트", "팰월드", "타르코프", "내전",
+    "합방", "솔랭", "자랭", "스크림", "연습", "설명회", "방송", "오늘", "오늘은",
+    "내일", "저스트채팅", "소통", "종합게임", "공지", "일정", "자유", "서버", "대회",
+    "친구들이랑", "오랜만에", "광고", "숙제", "협찬", "같이보기", "입중계", "관전",
+    "초대석", "수다", "노가리", "잡담", "하이라이트", "편집", "유튜브각", "다시보기",
+    "휴방", "짧방", "캠방", "노래방",
+})
+
+_BRACKET_NON_ACTIVITY_PREFIX_RE = re.compile(
+    r"(?i)^(?:광고|숙제|협찬|같이\s*보기|입중계|관전|초대석|수다|노가리|잡담|"
+    r"하이라이트|편집|유튜브각|다시\s*보기|공지|휴방|짧방|캠방|노래방|테스트|[0-9]+\s*부)$"
+)
+
+_STREAMING_WIKI_DOMAIN_RE = re.compile(
+    r"(?:스트리머|치지직|유튜버|버튜버|인터넷\s*방송|마크\s*서버|"
+    r"마인크래프트\s*(?:기반.{0,16})?서버|멀티\s*서버|스타팅\s*멤버|초대\s*멤버|"
+    r"자낳대|스낳대|멸망전|시참)"
+)
+
+_POST_SUMMARY_TOURNAMENT_SIGNAL_RE = re.compile(r"(?:대회|챔피언십|토너먼트|드래프트|멸망전|자낳대|스낳대)")
+
+_POST_SUMMARY_SERVER_SIGNAL_RE = re.compile(
+    r"(?:스트리머\s*서버|인터넷\s*방송인\s*서버|마크\s*서버|마인크래프트\s*서버|"
+    r"멀티\s*서버|rp\s*서버|서버\s*설명회|서버\s*초대|서버\s*입주)"
+)
+
+_POST_SUMMARY_SERVER_PLAY_RE = re.compile(
+    r"서버(?:에|에서|로)?\s*(?:접속(?:하자|해|해서|한|하여|했)|입장|참여|입주|출격)"
+)
+
+_SERVER_OUTAGE_ONLY_RE = re.compile(r"서버\s*(?:점검|오류|폭주|다운|터짐|터졌|렉|대기열)")
+
+def _add_days_iso(iso_date: str, delta_days: int) -> str:
+    try:
+        dt = datetime.strptime(iso_date, "%Y-%m-%d").date()
+    except ValueError:
+        return ""
+    return (dt + timedelta(days=delta_days)).isoformat()
+
+def _clean_activity_candidate(raw_name: str, *, category: str = "") -> str:
+    clean = re.sub(r"\s+", " ", str(raw_name or "")).strip(" []【】()\"'‘’“”,.:;!?")
+    for _ in range(2):
+        clean = re.sub(
+            r"^(?:오늘은|오늘|내일|이번에는|이번엔|드디어|결국|진짜|최초|마지막|오랜만에|신규|새|신작|마크|마인크래프트)\s+",
+            "",
+            clean,
+        )
+    clean = re.sub(r"\s*(?:[1-9]\d?\s*일차|시작하는\s*날|첫날|오픈|입주)$", "", clean).strip()
+    clean = re.sub(r"\s+(?:서버|대회)$", "", clean).strip()
+    if len(clean) < 2 or len(clean) > 24:
+        return ""
+    hangul_count = len(re.findall(r"[가-힣]", clean))
+    ascii_count = len(re.findall(r"[A-Za-z]", clean))
+    if hangul_count < 2 and ascii_count < 3:
+        return ""
+    norm = normalize_name(clean)
+    if not norm or norm in _GENERIC_ACTIVITY_NAME_BLOCKLIST:
+        return ""
+    if category and norm == normalize_name(category):
+        return ""
+    return clean
+
+def _detect_post_summary_activity(
+    *, title: str, category: str, summary_md: str
+) -> dict[str, str] | None:
+    body_window = summary_md[:900]
+    head = f"{title}\n{body_window}"
+    has_tournament_ctx = bool(_POST_SUMMARY_TOURNAMENT_SIGNAL_RE.search(head))
+    has_server_ctx = bool(_POST_SUMMARY_SERVER_SIGNAL_RE.search(head))
+    has_outage = bool(_SERVER_OUTAGE_ONLY_RE.search(head))
+    if has_outage and not has_server_ctx and not has_tournament_ctx:
+        return None
+
+    norm_body = normalize_name(body_window)
+    host_match = re.search(
+        r"([가-힣A-Za-z0-9_]{2,12})(?:이|가)\s*(?:서버\s*제작과\s*총괄|제작과\s*총괄|총괄|주최)",
+        body_window,
+    )
+    host_hint = host_match.group(1) if host_match else ""
+
+    bracket = re.match(r"^\s*[\[【(]([^\]】)\n]{2,26})[\]】)]", title)
+    if bracket and not _BRACKET_NON_ACTIVITY_PREFIX_RE.match(bracket.group(1).strip()):
+        cand = _clean_activity_candidate(bracket.group(1), category=category)
+        if cand and (has_tournament_ctx or has_server_ctx) and count_term_mentions(norm_body, cand) >= 1:
+            is_tourney = bool(_POST_SUMMARY_TOURNAMENT_SIGNAL_RE.search(bracket.group(1))) or (
+                has_tournament_ctx and not has_server_ctx
+            )
+            return {"name": cand, "kind": "tournament" if is_tourney else "server", "host_hint": host_hint}
+
+    explicit_suffix = re.search(
+        r"(?<![가-힣A-Za-z0-9_])([가-힣A-Za-z0-9_]{2,16}(?:\s*(?:시즌\s*)?[0-9]{1,2}(?:기|회)?)?)\s+(서버|대회|챔피언십|토너먼트)",
+        title,
+    )
+    if explicit_suffix:
+        cand = _clean_activity_candidate(explicit_suffix.group(1), category=category)
+        suffix = explicit_suffix.group(2)
+        if cand and count_term_mentions(norm_body, cand) >= 1:
+            if suffix == "서버" and (
+                has_server_ctx or (_POST_SUMMARY_SERVER_PLAY_RE.search(body_window) and not has_outage)
+            ):
+                return {"name": cand, "kind": "server", "host_hint": host_hint}
+            if suffix != "서버" and has_tournament_ctx:
+                return {"name": cand, "kind": "tournament", "host_hint": host_hint}
+
+    if category.strip().casefold() in _SANDBOX_SERVER_CATEGORIES and "서버" in body_window:
+        if has_outage and not has_server_ctx:
+            return None
+        title_day = re.search(
+            r"(?:오늘은?\s+)?([가-힣A-Za-z0-9]{2,16})\s*(?:[1-9]\d?\s*일차|시작하는\s*날|오픈|첫날|입주)",
+            title,
+        )
+        if title_day:
+            cand = _clean_activity_candidate(title_day.group(1), category=category)
+            if cand and count_term_mentions(norm_body, cand) >= 1 and (
+                has_server_ctx or _POST_SUMMARY_SERVER_PLAY_RE.search(body_window) or "설명회" in body_window
+            ):
+                return {"name": cand, "kind": "server", "host_hint": host_hint}
+    return None
+
+def _is_streaming_domain_wiki_draft(
+    draft: Mapping[str, Any], *, streamer_name: str = "", category: str = ""
+) -> bool:
+    desc = str(draft.get("description") or "")
+    ctype = str(draft.get("content_type") or "")
+    participants = draft.get("participants") or []
+    part_names = " ".join(
+        str(row.get("streamer_name") or "") for row in participants if isinstance(row, dict)
+    )
+    surface = "\n".join((ctype, desc, part_names))
+    if _STREAMING_WIKI_DOMAIN_RE.search(surface):
+        return True
+    s_clean = streamer_name.strip()
+    s_norm = normalize_name(s_clean)
+    if len(s_norm) >= 3:
+        return count_term_mentions(normalize_name(surface), s_clean) >= 1
+    if len(s_norm) == 2:
+        return any(
+            isinstance(row, dict) and normalize_name(row.get("streamer_name")) == s_norm
+            for row in participants
+        )
+    return False
+
+def _factual_summary_excerpt(summary_md: str, *, fallback_title: str) -> str:
+    lines: list[str] = []
+    for raw in str(summary_md or "").splitlines():
+        line = re.sub(r"^\s*(?:#{1,6}|[-*•>])\s*", "", raw).strip()
+        if not line or re.match(r"^(?:방송\s*요약|한눈에\s*보기|타임라인|하이라이트)$", line):
+            continue
+        lines.append(line)
+        if sum(len(x) for x in lines) >= 220:
+            break
+    joined = re.sub(r"\s+", " ", " ".join(lines)).strip()
+    if len(joined) > 260:
+        joined = joined[:259].rstrip(" ,.;:") + "…"
+    if len(joined) < 20 and fallback_title:
+        joined = f"{fallback_title} — {joined}".strip(" —") if joined else fallback_title
+    return joined
+
+def auto_ingest_post_summary_content_card(
+    metadata_path: str | Path,
+    *,
+    expected_revision: str | None = None,
+    data_root: str | Path | None = None,
+    content_info_dir: str | Path | None = None,
+    fetcher: Callable[[str], tuple[bool, str, str]] | None = None,
+) -> dict[str, Any]:
+    """Zero-touch ContentInfo registration, duration extension, and vocab sync after summary completion."""
+    if os.environ.get("LOKI_WORKSPACE"):
+        return {"ok": False, "action": "skipped_loki_workspace", "card_ids": []}
+    if os.environ.get("PYTEST_CURRENT_TEST") and data_root is None and content_info_dir is None:
+        return {"ok": False, "action": "skipped_unscoped_test", "card_ids": []}
+
+    meta_file = Path(metadata_path)
+    if not meta_file.is_file():
+        return {"ok": False, "action": "metadata_missing", "card_ids": []}
+    try:
+        raw = meta_file.read_bytes()
+        if expected_revision is not None and hashlib.sha256(raw).hexdigest() != expected_revision:
+            return {"ok": False, "action": "summary_revision_changed", "card_ids": []}
+        meta = json.loads(raw.decode("utf-8-sig"))
+    except (OSError, ValueError):
+        return {"ok": False, "action": "metadata_invalid", "card_ids": []}
+    if not isinstance(meta, dict):
+        return {"ok": False, "action": "metadata_invalid", "card_ids": []}
+
+    video_no = str(meta.get("video_no") or "").strip()
+    if not video_no:
+        return {"ok": False, "action": "video_no_missing", "card_ids": []}
+
+    channel_id = str(meta.get("channel_id") or "").strip()
+    channel_name = str(meta.get("channel") or meta.get("streamer_name") or "").strip()
+    title = str(meta.get("title") or "").strip()
+    category = str(meta.get("category") or meta.get("live_category_value") or "").strip()
+    broadcast_date = ""
+    for candidate_dt in (meta.get("broadcast_start_at"), meta.get("publish_date")):
+        m_dt = re.match(r"^(20\d{2}-\d{2}-\d{2})", str(candidate_dt or "").strip())
+        if m_dt:
+            broadcast_date = m_dt.group(1)
+            break
+    if not broadcast_date:
+        broadcast_date = _today_kst()
+
+    summary_md = str(meta.get("manager_markdown") or "").strip()
+    if not summary_md:
+        md_file = (
+            meta_file.with_name(meta_file.name[:-len("_metadata.json")] + ".md")
+            if meta_file.name.endswith("_metadata.json")
+            else meta_file.with_suffix(".md")
+        )
+        if md_file.is_file():
+            try:
+                markdown = md_file.read_bytes()
+                if expected_revision is not None:
+                    family = meta.get("report_artifact_family") or {}
+                    bound = (family.get("artifacts") or {}).get("markdown") or {}
+                    if (bound.get("name") != md_file.name
+                            or bound.get("sha256") != hashlib.sha256(markdown).hexdigest()):
+                        return {"ok": False, "action": "summary_revision_changed", "card_ids": []}
+                summary_md = markdown.decode("utf-8-sig").strip()
+            except (OSError, UnicodeError):
+                if expected_revision is not None:
+                    return {"ok": False, "action": "metadata_invalid", "card_ids": []}
+                summary_md = ""
+        elif expected_revision is not None and "report_artifact_family" in meta:
+            return {"ok": False, "action": "metadata_missing", "card_ids": []}
+
+    from .config import runtime_data_path
+
+    effective_data_root = (
+        Path(data_root).expanduser().resolve()
+        if data_root is not None
+        else runtime_data_path("data")
+    )
+    store_dir = (
+        Path(content_info_dir).expanduser().resolve()
+        if content_info_dir is not None
+        else effective_data_root / "content_info"
+    )
+    store = ContentInfoStore(store_dir)
+
+    embedded_urls = extract_reference_urls_from_texts([title, summary_md])
+    if embedded_urls:
+        auto_ingest_memo_references(
+            [title, summary_md],
+            data_root=effective_data_root,
+            content_info_dir=store_dir,
+            channel_id=channel_id,
+            channel_name=channel_name,
+            proposal_source="auto_post_summary_link",
+            fallback_active_from=broadcast_date,
+            fetcher=fetcher,
+        )
+
+    title_norm = normalize_name(title)
+    haystack_norm = normalize_name("\n".join(p for p in (title, summary_md[:700]) if p))
+    matched_entries: list[dict[str, str]] = []
+    extended_ids: list[str] = []
+    upgraded_ids: list[str] = []
+    for card in store.list_cards():
+        if card.get("status") != STATUS_APPROVED or not isinstance(card.get("approved"), dict):
+            continue
+        approved = card["approved"]
+        if (approved.get("activity_kind") or "") not in {"server", "tournament", "collab"}:
+            continue
+        af = str(approved.get("active_from") or "").strip()
+        au = str(approved.get("active_until") or "").strip()
+        if re.fullmatch(r"20\d{2}-\d{2}-\d{2}", af):
+            floor_date = _add_days_iso(af, -2)
+            if floor_date and broadcast_date < floor_date:
+                continue
+        in_extension_window = False
+        if re.fullmatch(r"20\d{2}-\d{2}-\d{2}", au):
+            ext_end = _add_days_iso(au, 14)
+            if ext_end and broadcast_date > ext_end:
+                continue
+            if broadcast_date > au:
+                in_extension_window = True
+
+        candidate_names = [
+            approved.get("display_name") or "",
+            derive_display_name(approved.get("canonical_name") or "", approved.get("aliases") or ()),
+            approved.get("canonical_name") or "",
+            *(approved.get("aliases") or []),
+        ]
+        target_corpus = title_norm if in_extension_window else haystack_norm
+        matched_term = ""
+        for raw_name in candidate_names:
+            clean_name = str(raw_name or "").strip()
+            norm = normalize_name(clean_name)
+            if not norm or norm in {"서버", "대회", "합방", "내전", "스토리", "이벤트", "방송", "게임"}:
+                continue
+            has_hangul = bool(re.search(r"[가-힣]", clean_name))
+            if len(norm) < (2 if has_hangul else 3):
+                continue
+            if target_corpus and count_term_mentions(target_corpus, clean_name) >= 1:
+                matched_term = clean_name
+                break
+        if not matched_term:
+            continue
+
+        cid = str(card["id"])
+        matched_entries.append({
+            "card_id": cid,
+            "matched_term": matched_term,
+            "reason": "요약 완료 자동 연결",
+        })
+        if in_extension_window:
+            try:
+                extended_payload = {**approved, "active_until": broadcast_date}
+                saved_ext = store.upsert_auto_approved(
+                    extended_payload,
+                    proposal_source="auto_post_summary_extend",
+                )
+                if saved_ext.get("action") != "skipped_disabled":
+                    extended_ids.append(cid)
+                    if channel_id:
+                        sync_vocab_for_approved_card(
+                            data_root=effective_data_root,
+                            card=saved_ext["card"],
+                            channel_id=channel_id,
+                            channel_name=channel_name,
+                        )
+                    card = saved_ext["card"]
+                    approved = card.get("approved") or approved
+            except Exception as exc:
+                _LOG.warning("post-summary extend failed for %s: %s", cid, exc)
+
+
+        if (
+            card.get("draft_source") == "auto_post_summary"
+            and not (approved.get("public_sources") or [])
+            and (fetcher is not None or not os.environ.get("PYTEST_CURRENT_TEST"))
+        ):
+            try:
+                probe_name = str(approved.get("display_name") or approved.get("canonical_name") or "").strip()
+                if probe_name:
+                    host_match = re.search(
+                        r"([가-힣A-Za-z0-9_]{2,12})(?:이|가)\s*(?:서버\s*제작과\s*총괄|제작과\s*총괄|총괄|주최)",
+                        summary_md[:900],
+                    )
+                    probe_urls: list[str] = []
+                    if host_match:
+                        probe_urls.append(
+                            f"https://namu.wiki/w/{quote(host_match.group(1), safe='')}/{quote(probe_name, safe='')}"
+                        )
+                    probe_urls.append(f"https://namu.wiki/w/{quote(probe_name, safe='')}")
+                    for cand_url in probe_urls:
+                        extracted = extract_content_card_draft(
+                            url=cand_url,
+                            canonical_name_hint="",
+                            fetcher=fetcher,
+                        )
+                        if not extracted.get("ok"):
+                            continue
+                        cand_draft = dict(extracted["draft"])
+                        qual_ok, _ = is_auto_approvable_content_draft(cand_draft)
+                        if not qual_ok or not _is_streaming_domain_wiki_draft(
+                            cand_draft, streamer_name=channel_name, category=category
+                        ):
+                            continue
+                        saved_upg = store.upsert_auto_approved(
+                            cand_draft,
+                            source_url=cand_url,
+                            proposal_source="auto_post_summary_wiki_upgrade",
+                        )
+                        if saved_upg.get("action") != "skipped_disabled":
+                            upgraded_ids.append(cid)
+                            if channel_id:
+                                sync_vocab_for_approved_card(
+                                    data_root=effective_data_root,
+                                    card=saved_upg["card"],
+                                    channel_id=channel_id,
+                                    channel_name=channel_name,
+                                )
+                        break
+            except Exception as exc:
+                _LOG.debug("post-summary wiki upgrade skipped for %s: %s", cid, exc)
+
+    if matched_entries:
+        store.record_usage(matched_entries, video_no=video_no)
+        return {
+            "ok": True,
+            "action": "matched_existing",
+            "card_ids": [row["card_id"] for row in matched_entries],
+            "extended_card_ids": extended_ids,
+            "upgraded_card_ids": upgraded_ids,
+        }
+
+    detected = _detect_post_summary_activity(title=title, category=category, summary_md=summary_md)
+    if detected is None:
+        return {"ok": True, "action": "no_activity_detected", "card_ids": []}
+
+    cand_name = detected["name"]
+    cand_kind = detected["kind"]
+    cand_norm = normalize_name(cand_name)
+    for existing in store.list_cards():
+        if existing.get("status") != STATUS_DISABLED:
+            continue
+        bucket = existing.get("approved") or existing.get("draft") or {}
+        existing_names = {
+            normalize_name(bucket.get("canonical_name")),
+            normalize_name(bucket.get("display_name")),
+            *(normalize_name(a) for a in (bucket.get("aliases") or [])),
+        }
+        if cand_norm in existing_names:
+            return {"ok": True, "action": "skipped_disabled", "card_ids": [existing["id"]]}
+
+    accepted_wiki_url = ""
+    draft_payload: dict[str, Any] | None = None
+    if fetcher is not None or not os.environ.get("PYTEST_CURRENT_TEST"):
+        candidate_urls: list[str] = []
+        if detected.get("host_hint"):
+            candidate_urls.append(
+                f"https://namu.wiki/w/{quote(detected['host_hint'], safe='')}/{quote(cand_name, safe='')}"
+            )
+        candidate_urls.append(f"https://namu.wiki/w/{quote(cand_name, safe='')}")
+        for cand_url in candidate_urls:
+            try:
+                extracted = extract_content_card_draft(
+                    url=cand_url,
+                    canonical_name_hint="",
+                    fetcher=fetcher,
+                )
+            except Exception as exc:
+                _LOG.debug("post-summary wiki lookup skipped for %s: %s", cand_url, exc)
+                continue
+            if not extracted.get("ok"):
+                continue
+            cand_draft = dict(extracted["draft"])
+            qual_ok, _ = is_auto_approvable_content_draft(cand_draft)
+            if not qual_ok:
+                continue
+            if not _is_streaming_domain_wiki_draft(
+                cand_draft, streamer_name=channel_name, category=category
+            ):
+                continue
+            accepted_wiki_url = cand_url
+            draft_payload = cand_draft
+            break
+
+    if draft_payload is None:
+        participants: list[dict[str, str]] = []
+        seen_parts: set[str] = set()
+        for row in (meta.get("collaboration_replays") or {}).get("members") or []:
+            if not isinstance(row, dict):
+                continue
+            p_name = str(row.get("display_name") or row.get("name") or row.get("streamer_name") or "").strip()
+            p_norm = normalize_name(p_name)
+            if p_name and p_norm and p_norm not in seen_parts:
+                seen_parts.add(p_norm)
+                participants.append({
+                    "streamer_name": p_name[:40],
+                    "character_or_nickname": "",
+                    "affiliation_or_role": "참여 스트리머",
+                    "note": "",
+                })
+        if channel_name and normalize_name(channel_name) not in seen_parts:
+            participants.insert(0, {
+                "streamer_name": channel_name[:40],
+                "character_or_nickname": "",
+                "affiliation_or_role": "방송 스트리머",
+                "note": "",
+            })
+        type_suffix = "대회" if cand_kind == "tournament" else "서버"
+        draft_payload = normalize_content_payload({
+            "canonical_name": cand_name,
+            "display_name": cand_name,
+            "aliases": [cand_name],
+            "content_type": f"{category} 스트리머 {type_suffix}".strip() if category else f"스트리머 {type_suffix}",
+            "activity_kind": cand_kind,
+            "activity_id": make_dayline_activity_id(cand_name, [cand_name], cand_kind),
+            "description": _factual_summary_excerpt(summary_md, fallback_title=title),
+            "repeat_units": [],
+            "common_terms": [],
+            "participants": participants[:30],
+            "active_from": broadcast_date,
+            "active_until": "",
+            "public_sources": [],
+            "verified_at": _today_kst(),
+            "manager_note": "",
+        })
+    else:
+        if not draft_payload.get("active_from"):
+            draft_payload["active_from"] = broadcast_date
+        if (draft_payload.get("activity_kind") or "") not in {"server", "tournament", "collab"}:
+            draft_payload["activity_kind"] = cand_kind
+            draft_payload["activity_id"] = make_dayline_activity_id(
+                draft_payload.get("canonical_name") or cand_name,
+                draft_payload.get("aliases") or [cand_name],
+                cand_kind,
+            )
+
+    qual_ok, qual_reason = is_auto_approvable_content_draft(draft_payload)
+    if not qual_ok:
+        return {"ok": False, "action": "skipped_low_quality", "reason": qual_reason, "card_ids": []}
+
+    saved = store.upsert_auto_approved(
+        draft_payload,
+        source_url=accepted_wiki_url,
+        proposal_source="auto_post_summary",
+    )
+    if saved.get("action") == "skipped_disabled":
+        return {"ok": True, "action": "skipped_disabled", "card_ids": [saved["card"]["id"]]}
+
+    card = saved["card"]
+    store.record_usage(
+        [{"card_id": card["id"], "matched_term": cand_name, "reason": "요약 완료 자동 등록"}],
+        video_no=video_no,
+    )
+    if channel_id:
+        sync_vocab_for_approved_card(
+            data_root=effective_data_root,
+            card=card,
+            channel_id=channel_id,
+            channel_name=channel_name,
+        )
+    return {
+        "ok": True,
+        "action": saved["action"],
+        "card_ids": [card["id"]],
+        "source": "wiki" if accepted_wiki_url else "summary_grounded",
+    }
