@@ -38,6 +38,8 @@ WHISPER_BATCH_BYTES_PER_ITEM = 512 * 1024 * 1024
 
 WHISPER_BATCH_MIN_RESERVE_BYTES = 2 * 1024 * 1024 * 1024
 
+DEFAULT_WHISPER_INITIAL_PROMPT = "안녕하세요, 환영합니다. 오늘도 재밌게 해봅시다! 자, 그러면 시작할게요."
+
 class _CombinedCancelEvent:
     """Read-only cancellation view; never mutates the manager's stop event."""
 
@@ -990,10 +992,10 @@ def transcribe_audio(model, processor, device, torch_dtype, vad_model, vad_utils
     turn_candidate_times = sorted((float(value) for value in turn_candidate_times or []))
     word_alignment_sink = word_alignment_sink if word_alignment_sink is not None else []
     turn_alignment_requests = []
-    _prompt_text = initial_prompt_text or '안녕하세요, 환영합니다. 오늘도 재밌게 해봅시다! 자, 그러면 시작할게요.'
+    _prompt_text = initial_prompt_text or DEFAULT_WHISPER_INITIAL_PROMPT
     prompt_ids = processor.get_prompt_ids(_prompt_text, return_tensors='pt').to(device)
     batch_size, batch_reason = resolve_whisper_batch_size(device, torch)
-    log_func(f'  Whisper GPU 배치: {batch_size} ({batch_reason})')
+    log_func(f'  Whisper {device.upper()} 배치: {batch_size} ({batch_reason})')
     bi = 0
     while bi < len(chunks):
         if stop_event is not None and stop_event.is_set():
@@ -1141,7 +1143,7 @@ def _get_merge_output_path(files_info: list) -> str:
     output_dir = os.path.dirname(os.path.abspath(first_path))
     return os.path.join(output_dir, name + ext)
 
-def run_caption_generation(files_info, is_split, log_func=print, progress_func=None, cleanup=False, stop_event=None, initial_prompt_text: str | None=None, vad_prescan_workers: int | None=None, whisper_model: str='large-v3-turbo', speaker_turn_split_enabled: bool=True, nemotron_turns_enabled: bool=False, speaker_turn_executable_path: str | None=None, speaker_turn_model_path: str | None=None, speaker_reference_profile=None, srt_output_path: str | None=None):
+def run_caption_generation(files_info, is_split, log_func=print, progress_func=None, cleanup=False, stop_event=None, initial_prompt_text: str | None=None, vad_prescan_workers: int | None=None, whisper_model: str='large-v3-turbo', speaker_turn_split_enabled: bool=True, nemotron_turns_enabled: bool=False, speaker_turn_executable_path: str | None=None, speaker_turn_model_path: str | None=None, speaker_reference_profile=None, srt_output_path: str | None=None, *, nemotron_workspace=None):
     """
     files_info: [{"path": str, ...}, ...]
     is_split=False: files_info[0] 단일 파일 → 1시간 단위 분할 후 처리
@@ -1156,8 +1158,8 @@ def run_caption_generation(files_info, is_split, log_func=print, progress_func=N
 
     반환: SRT 파일 경로 (str)
     """
-    if nemotron_turns_enabled:
-        raise ValueError('loki_optional_nemotron_not_installed')
+    if nemotron_turns_enabled and (not speaker_turn_split_enabled or nemotron_workspace is None):
+        raise ValueError('loki_nemotron_workspace_and_f2_required')
     temp_files = []
     if is_split:
         log_func('=' * 50)
@@ -1246,7 +1248,6 @@ def run_caption_generation(files_info, is_split, log_func=print, progress_func=N
     turn_reference_confirmed = []
     turn_overlaps = []
     turn_sherpa_evidence_parts = [None] * n_parts
-    nemotron_turn_package = {'status': 'disabled', 'reason': 'setting_disabled'}
     turn_detection = {'schema_version': 'chzz.anonymous_speaker_turns.v1', 'enabled': bool(speaker_turn_split_enabled), 'status': 'disabled', 'alignment_mode': 'teacher_forced_existing_tokens', 'parts': []}
     turn_detection_pool = None
     turn_detection_futures = []
@@ -1352,6 +1353,45 @@ def run_caption_generation(files_info, is_split, log_func=print, progress_func=N
             turn_detection['status'] = 'fallback'
             turn_detection['reason'] = f'composition_failed:{type(exc).__name__}'
             log_func(f'[화자 전환 합성 미적용] {exc}')
+    nemotron_locked = []
+    if nemotron_turns_enabled:
+        nemotron = {'status': 'unavailable', 'reason': 'word_alignment_unavailable'}
+        if turn_words and not (stop_event is not None and stop_event.is_set()):
+            failure_status = 'unavailable'
+            try:
+                import gc
+                from pathlib import Path
+                import torch
+                from pipeline.nemotron_turns import build_independent_turn_routes
+                from pipeline.subtitle_enhancement.turn_union import IndependentSafeTurnUnion
+                from speech_setup import detect_nemotron_turn_parts, load_nemotron_model
+
+                del model, processor, vad_model
+                all_preloaded_audios.clear()
+                preloaded = audio = None
+                gc.collect()
+                torch.cuda.empty_cache()
+                parts = [(Path(info['audio_path']), float(info['time_offset'])) for info in audio_infos]
+                heartbeat = (lambda: progress_func(chunk_offset, total_chunks_global)) if progress_func else None
+                model_dir = load_nemotron_model(nemotron_workspace)
+                failure_status = 'fallback'
+                evidence = detect_nemotron_turn_parts(model_dir, parts, heartbeat=heartbeat, stop_event=stop_event)
+                routes = build_independent_turn_routes(evidence, turn_sherpa_evidence_parts)
+                candidate, result = IndependentSafeTurnUnion().compose(all_entries, turn_words, routes)
+                nemotron = {'status': result['status'], 'applied_turn_splits': result['applied_splits']}
+                if 'reason' in result:
+                    nemotron['reason'] = result['reason']
+                if result['status'] == 'applied':
+                    baseline_starts = {round(row['start'], 3) for row in all_entries}
+                    nemotron_locked = [round(row['start'], 3) for row in candidate
+                                        if round(row['start'], 3) not in baseline_starts]
+                    all_entries = candidate
+            except Exception as exc:
+                reason = str(exc)
+                if not re.fullmatch(r'speech_nemotron_[a-z_]+', reason):
+                    reason = type(exc).__name__
+                nemotron = {'status': failure_status, 'reason': reason}
+        turn_detection['nemotron_turns'] = nemotron
     reference_provenance = None
     if speaker_turn_split_enabled:
         from pipeline.subtitle_enhancement.profile import reference_turn_assist_provenance
@@ -1372,6 +1412,8 @@ def run_caption_generation(files_info, is_split, log_func=print, progress_func=N
         srt_output = requested_output
     reference_metadata_required = bool(speaker_turn_split_enabled and reference_provenance is not None)
     metadata_output = os.path.splitext(srt_output)[0] + '.speaker_turns.json'
+    if nemotron_turns_enabled and stop_event is not None and stop_event.is_set():
+        raise RuntimeError('cancelled')
     reference_metadata_failed = False
     if reference_metadata_required:
         try:
@@ -1395,7 +1437,7 @@ def run_caption_generation(files_info, is_split, log_func=print, progress_func=N
         try:
             from pipeline.subtitle_enhancement.cache import write_timing_evidence
             locked = [d['at'] for d in turn_detection.get('composition', {}).get('decisions', []) if d.get('applied')]
-            write_timing_evidence(srt_output, words=turn_words, episodes=subtitle_episodes, locked_boundaries=locked, duration=source_duration_sec, source_path=original_input, anonymous_turn_routes=nemotron_turn_package if nemotron_turns_enabled else None)
+            write_timing_evidence(srt_output, words=turn_words, episodes=subtitle_episodes, locked_boundaries=locked + nemotron_locked, duration=source_duration_sec, source_path=original_input)
         except Exception as exc:
             log_func(f'[자막 보조 근거 저장 미적용] {type(exc).__name__}')
     if speaker_turn_split_enabled and (not reference_metadata_required):

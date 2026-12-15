@@ -278,12 +278,12 @@ def collect_timeline_comments(network, video, target):
     return dict(status=status, path=str(target), comment_count=len(comments))
 
 
-def _move_stt_intermediates(root, source, attempt, media):
+def _move_stt_intermediates(root, source, attempt, media, *, variant=""):
     """Keep the transcriber's derived part files outside admitted source inputs."""
 
     pattern = re.compile(re.escape(media.stem) + r"_part[0-9]{3}(?:" + re.escape(media.suffix) + r"|\.wav)")
 
-    cache = owned(root, root / ".cache" / "source-preparation" / f"vod-{source.name}" / attempt.name)
+    cache = owned(root, root / ".cache" / "source-preparation" / f"vod-{source.name}" / (attempt.name + variant))
     for path in media.parent.iterdir():
         if not pattern.fullmatch(path.name):
             continue
@@ -297,7 +297,8 @@ def _move_stt_intermediates(root, source, attempt, media):
         part.rename(target)
 
 
-def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, glossary_path=None):
+def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, glossary_path=None,
+        nemotron_turns_enabled=False):
     from pipeline.source_platforms import resolve_source
     reference = resolve_source(vod)
     video, vod = reference.work_id, reference.url
@@ -447,16 +448,20 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
                 save(checkpoint, state)
         os.environ.pop("LOKI_SOURCE_PREPARATION", None)
         phase = "local_stt"
-        if "speech" not in state:
+        variant = ".nemotron" if nemotron_turns_enabled else ""
+        speech_state = state.setdefault("nemotron_turns", {}) if nemotron_turns_enabled else state
+        if "speech" not in speech_state:
             from transcribe_source import run as transcribe
-            state["speech"] = transcribe(root, media, media.with_name("source.srt"))
+            turn_options = {"nemotron_turns_enabled": True} if nemotron_turns_enabled else {}
+            speech_state["speech"] = transcribe(root, media, media.with_name(f"source{variant}.srt"), **turn_options)
             save(checkpoint, state)
-        srt = owned(root, state["speech"]["srt_path"])
-        if not srt.is_relative_to(attempt) or ("srt_sha256" in state and digest(srt) != state["srt_sha256"]):
+        srt = owned(root, speech_state["speech"]["srt_path"])
+        if not srt.is_relative_to(attempt) or (
+                "srt_sha256" in speech_state and digest(srt) != speech_state["srt_sha256"]):
             raise ValueError("loki_source_cached_srt_changed")
-        state["srt_sha256"] = digest(srt)
+        speech_state["srt_sha256"] = digest(srt)
         phase = "source_finalize"
-        _move_stt_intermediates(root, source, attempt, media)
+        _move_stt_intermediates(root, source, attempt, media, variant=variant)
         metadata = state["metadata"]
         vod_info = dict(video_no=video, title=metadata["title"], channel_id=metadata["channelId"],
             channel_name=metadata["channelName"], duration=math.ceil(state["clock"]["duration_sec"]),
@@ -464,24 +469,25 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
             replay_publish_at=metadata["publishDate"], source_url=vod.rstrip("/"))
         if reference.platform != "chzzk":
             vod_info.update(source_platform=reference.platform, source_id=reference.native_id)
-        base = attempt / "base.md"
+        base = attempt / f"base{variant}.md"
         if not base.exists():
             with base.open("x", encoding="utf-8") as stream:
                 stream.write("")
         template = dict(vod_info=vod_info, source_work_dir=str(source), srt_path=str(srt),
-                        media_path=str(media), base_path=str(base), job_id="vod-" + video + "-" + attempt.name)
+                        media_path=str(media), base_path=str(base),
+                        job_id="vod-" + video + "-" + attempt.name + variant.replace(".", "-"))
         if mode is not None:
             template["execution_mode"] = mode
-        template_path = attempt / "prepare-spec.template.json"
+        template_path = attempt / f"prepare-spec{variant}.template.json"
         author_mode = policy["author_mode"]
         existing = None
         if template_path.exists():
             existing = json.loads(template_path.read_text(encoding="utf-8-sig"))
             if any(existing.get(key) != value for key, value in template.items()):
                 raise ValueError("loki_source_prepare_template_changed")
-        if state.get("chatgpt_session_id") and author_mode != "current_chatgpt":
+        if speech_state.get("chatgpt_session_id") and author_mode != "current_chatgpt":
             raise ValueError("loki_author_mode_mismatch")
-        if state.get("local_session_host") and author_mode != "current_" + state["local_session_host"]:
+        if speech_state.get("local_session_host") and author_mode != "current_" + speech_state["local_session_host"]:
             raise ValueError("loki_author_mode_mismatch")
         if existing is not None and "author" in existing:
             validate_author_mode(existing["author"], author_mode)
@@ -489,7 +495,7 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
             host = author_mode.removeprefix("current_")
             author = existing.get("author") if existing is not None else None
             session_key = "chatgpt_session_id" if host == "chatgpt" else "local_session_id"
-            pinned = state.get(session_key)
+            pinned = speech_state.get(session_key)
             if author is None:
                 if pinned:
                     raise ValueError("loki_source_author_changed")
@@ -500,9 +506,9 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
                 raise ValueError("loki_source_author_changed")
             if existing is None or "author" not in existing:
                 save(template_path, dict(existing or template, author=author))
-            state[session_key] = author["session_id"]
+            speech_state[session_key] = author["session_id"]
             if host != "chatgpt":
-                state["local_session_host"] = host
+                speech_state["local_session_host"] = host
             save(checkpoint, state)
         elif existing is None:
             save(template_path, template)
@@ -515,15 +521,17 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
         )
         result = dict(status="ready", schema_version=SCHEMA, video_no=video, workspace=str(root),
             prepare_spec_path=str(template_path), author_required=author_mode == "current_codex", source_work_dir=str(source),
-            media=state["media"], srt_path=str(srt), srt_sha256=state["srt_sha256"], clock=state["clock"],
-            speech_receipt=state["speech"].get("receipt_path"), cookies_used=False, model_author_calls=0,
+            media=state["media"], srt_path=str(srt), srt_sha256=speech_state["srt_sha256"], clock=state["clock"],
+            speech_receipt=speech_state["speech"].get("receipt_path"), cookies_used=False, model_author_calls=0,
             optional_chat=state.get("chat"),
             **(dict(execution_mode=mode) if mode is not None else {}),
             **(dict(optional_clips=state["clips"]) if "clips" in state else {}),
             **(dict(optional_timeline_comments=state["timeline_comments"]) if "timeline_comments" in state else {}),
             **(dict(optional_glossary=state["glossary"]) if "glossary" in state else {}),
             next_action=next_action_text)
-        save(attempt / "source-result.json", result)
+        if nemotron_turns_enabled:
+            result["nemotron_turns"] = speech_state["speech"]["nemotron_turns"]
+        save(attempt / f"source-result{variant}.json", result)
         state["status"] = "ready"
         save(checkpoint, state)
         return result
@@ -554,11 +562,13 @@ def main(argv=None):
     parser.add_argument("--max-download-seconds", type=int, default=21600)
     parser.add_argument("--mode", choices=EXECUTION_MODES, default=None)
     parser.add_argument("--glossary", default=None)
+    parser.add_argument("--nemotron-turns", action="store_true",
+                        help="Enable the optional local Nemotron 3 speaker-turn assist for this attempt")
     args = parser.parse_args(argv)
     try:
         result = run(args.workspace, args.vod, height=args.height,
                      max_download_seconds=args.max_download_seconds,
-                     mode=args.mode, glossary_path=args.glossary)
+                     mode=args.mode, glossary_path=args.glossary, nemotron_turns_enabled=args.nemotron_turns)
     except (OSError, ValueError, RuntimeError, KeyError, PermissionError, subprocess.SubprocessError) as error:
         print(json.dumps(dict(status="FAIL", error=str(error), local_prepared_source_fallback=True), ensure_ascii=False))
         return 1

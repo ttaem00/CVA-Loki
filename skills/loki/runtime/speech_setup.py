@@ -1,4 +1,4 @@
-"""Prepare checksum-pinned local Whisper, Silero and the existing F2 speaker assets."""
+"""Prepare local speech assets and optionally import the pinned Nemotron model."""
 from __future__ import annotations
 
 import argparse
@@ -30,6 +30,8 @@ MODEL_FILES = {
     "vocab.json": "e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387",
 }
 RUNTIME_SCHEMA = "loki.speech-runtime.v1"
+NEMOTRON_MODEL = "nvidia/Nemotron-3-Diarization"
+NEMOTRON_TRANSFORMERS_VERSION = "5.19.0"
 
 
 def _inside(workspace, value, *, models=False):
@@ -72,6 +74,90 @@ def _device(requested):
     module = util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.select_device(requested)
+
+
+def _nemotron_model_dir(workspace):
+    from pipeline.nemotron_turn_worker import MODEL_REVISION
+
+    workspace = plain_path(workspace)
+    return _inside(workspace, workspace / ".models" / "nemotron-3-diarization" / MODEL_REVISION, models=True)
+
+
+def setup_nemotron_model(workspace, model_source):
+    from pipeline.nemotron_turn_worker import MODEL_HASHES, MODEL_REVISION
+
+    workspace = plain_path(workspace)
+    _package(workspace, "transformers", NEMOTRON_TRANSFORMERS_VERSION)
+    source = plain_path(model_source)
+    if not source.is_dir():
+        raise ValueError("speech_nemotron_model_source_missing")
+    models = model_storage(workspace)
+    root = _nemotron_model_dir(workspace)
+    if root.exists() and (not root.is_dir() or {path.name for path in root.iterdir()} - MODEL_HASHES.keys()):
+        raise ValueError("speech_nemotron_model_inventory_changed")
+    for name, expected in MODEL_HASHES.items():
+        target = plain_path(root / name)
+        original = target if target.exists() else plain_path(source / name)
+        copy_model_file(original, target, expected, models / "staging")
+    return dict(status="ready", model=dict(id=NEMOTRON_MODEL, revision=MODEL_REVISION),
+                root=str(root), verification="assets_only_not_transcription")
+
+
+def load_nemotron_model(workspace):
+    from pipeline.nemotron_turn_worker import MODEL_HASHES
+
+    _package(workspace, "transformers", NEMOTRON_TRANSFORMERS_VERSION)
+    root = _nemotron_model_dir(workspace)
+    if not root.is_dir():
+        raise ValueError("speech_nemotron_model_not_installed")
+    if {path.name for path in root.iterdir()} != MODEL_HASHES.keys():
+        raise ValueError("speech_nemotron_model_inventory_changed")
+    for name, expected in MODEL_HASHES.items():
+        path = plain_path(root / name)
+        if not path.is_file() or digest(path) != expected:
+            raise ValueError("speech_nemotron_model_changed: " + name)
+    return root
+
+
+def detect_nemotron_turn_parts(model_dir, parts, *, heartbeat=None, stop_event=None):
+    """Return anonymous evidence in the source clock, one row per WAV part."""
+    import torch
+    from transformers import AutoModelForAudioFrameClassification, AutoProcessor
+    from pipeline.nemotron_turn_worker import _infer, _read_wav
+
+    if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(including_emulation=False):
+        raise RuntimeError("speech_nemotron_cuda_bf16_unavailable")
+
+    def check_progress():
+        if stop_event is not None and stop_event.is_set():
+            raise RuntimeError("speech_nemotron_cancelled")
+        if heartbeat is not None:
+            heartbeat()
+
+    check_progress()
+    processor = AutoProcessor.from_pretrained(model_dir, local_files_only=True, trust_remote_code=False, token=False)
+    model = AutoModelForAudioFrameClassification.from_pretrained(
+        model_dir, local_files_only=True, trust_remote_code=False, token=False,
+        use_safetensors=True, device_map="cuda", dtype=torch.bfloat16,
+    )
+    results = []
+    sample_rate = 16_000
+    window_samples = 300 * sample_rate
+    for wav, offset in parts:
+        check_progress()
+        audio = _read_wav(wav)
+        evidence = dict(transitions=[], strict_transitions=[], overlaps=[], backends=["nemotron3"])
+        for start in range(0, len(audio), window_samples):
+            check_progress()
+            window = audio[start:start + window_samples]
+            if len(window) < processor.feature_extractor.n_fft:
+                continue
+            row = _infer(model, processor, window, time_offset=offset + start / sample_rate)
+            for key in ("transitions", "strict_transitions", "overlaps"):
+                evidence[key].extend(row[key])
+        results.append(evidence)
+    check_progress()
+    return results
 
 
 def setup(workspace, *, model_source=None, device="auto"):
@@ -209,11 +295,16 @@ def main(argv=None):
     os.environ["PYTHONIOENCODING"] = "utf-8"
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", required=True)
-    parser.add_argument("--model-source")
+    sources = parser.add_mutually_exclusive_group()
+    sources.add_argument("--model-source")
+    sources.add_argument("--nemotron-model-source", help="Local copy of the three pinned NVIDIA model files")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto")
     args = parser.parse_args(argv)
     try:
-        result = setup(args.workspace, model_source=args.model_source, device=args.device)
+        if args.nemotron_model_source is not None:
+            result = setup_nemotron_model(args.workspace, args.nemotron_model_source)
+        else:
+            result = setup(args.workspace, model_source=args.model_source, device=args.device)
     except (ValueError, OSError, RuntimeError, ImportError) as error:
         print(json.dumps(dict(status="failed", error=str(error))))
         return 1

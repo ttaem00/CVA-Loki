@@ -15,6 +15,8 @@ import json
 
 import os
 
+from pathlib import Path
+
 import re
 
 import sqlite3
@@ -75,6 +77,22 @@ def _trusted_path_texts(path):
         elif re.match(r'^[A-Za-z]:\\', text):
             values.add('\\\\?\\'+text)
     return values
+
+def _publication_hot_paths(hot, cold, database):
+    """Compare both receipts to the publishing app's namespace. Never relocate I/O."""
+    if hot.get('work') != Path('/cva-data/work'):
+        return hot, database
+    from .loom.linux_owner import DATA, is_linux_owner
+
+    if not is_linux_owner(DATA):
+        return hot, database
+    names = ('work', 'output', 'site')
+    if (hot != {key: DATA / key for key in names}
+            or cold != {key: Path('/archive/live') / key for key in names}
+            or database != DATA / 'work/_vod-search' / store.DATABASE_NAME):
+        raise ValueError('retention_owner_mount_invalid')
+    return ({key: Path('/runtime') / key for key in names},
+            Path('/runtime/work/_vod-search') / store.DATABASE_NAME)
 
 def _trusted_roots_match(value, roots):
     return (isinstance(value, dict) and set(value) == set(roots)
@@ -155,11 +173,12 @@ def published_report_routes(*, work_dir, hot_roots, cold_roots, cold_database, k
                     or snapshot['report_key'] != row['report_key']):
                 continue
             hot, cold = store._roots(hot_roots), store._roots(cold_roots)
+            published_hot, published_db = _publication_hot_paths(hot, cold, database)
             if (set(hot) != {'work', 'output', 'site'} or 'work' not in cold or not cold_database
                     or hot['work'] != store._plain(work_dir)
-                    or not _trusted_roots_match(marker['hot_roots'], hot) or not _trusted_roots_match(marker['cold_roots'], cold)
+                    or not _trusted_roots_match(marker['hot_roots'], published_hot) or not _trusted_roots_match(marker['cold_roots'], cold)
                     or marker['roots_sha256'] != digest(marker['cold_roots'])
-                    or marker['hot_database'] not in _trusted_path_texts(database)
+                    or marker['hot_database'] not in _trusted_path_texts(published_db)
                     or marker['cold_database'] not in _trusted_path_texts(store._plain(cold_database))
                     or not store._plain(cold_database).is_relative_to(cold['work'])):
                 continue
@@ -187,8 +206,8 @@ def published_report_routes(*, work_dir, hot_roots, cold_roots, cold_database, k
 
 
             if (plan['archive'] != archive or plan['video_no'] != row['video_no']
-                    or not _trusted_roots_match(plan['hot_roots'], hot) or not _trusted_roots_match(plan['cold_roots'], cold)
-                    or plan['hot_database'] not in _trusted_path_texts(database)
+                    or not _trusted_roots_match(plan['hot_roots'], published_hot) or not _trusted_roots_match(plan['cold_roots'], cold)
+                    or plan['hot_database'] not in _trusted_path_texts(published_db)
                     or plan['cold_database'] not in _trusted_path_texts(store._plain(cold_database))
                     or receipt['plan_sha256'] != plan['plan_sha256']
                     or not any(report['snapshot'] == snapshot for report in plan['reports'])):

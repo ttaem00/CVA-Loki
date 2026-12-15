@@ -148,7 +148,10 @@ def _partial_for(path: Path) -> Path:
     return path.with_name(f"{path.stem}.partial{path.suffix}")
 
 def _remote_input_args(ffmpeg: str, url: str) -> list[str]:
-    options = ["-rw_timeout", "15000000", "-protocol_whitelist", "https,http,tcp,tls,crypto"]
+    protocols = "https,http,tcp,tls,crypto"
+    if os.environ.get("CODEX_NETWORK_PROXY_ACTIVE") == "1":
+        protocols += ",httpproxy"
+    options = ["-rw_timeout", "15000000", "-protocol_whitelist", protocols]
     if urlsplit(url).path.lower().endswith(".m3u8"):
         options.extend(_hls_demuxer_args(ffmpeg))
     return options
