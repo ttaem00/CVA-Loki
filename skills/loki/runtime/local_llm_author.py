@@ -639,15 +639,20 @@ def run_local_author(
         tmp_path = Path(tmp.name)
 
     try:
+        repair_error, repair_diagnostics = None, None
         try:
             dry_check = current.submit(root, tmp_path, expected_revision=expected_revision, validate_only=True)
         except current.SubmissionRejected as rej:
+            repair_error = rej.rejection.get("error")
+            repair_diagnostics = rej.rejection.get("diagnostics")
+
+        if repair_error is not None:
             repair_prompt = json.dumps({
-                "error": rej.rejection.get("error"),
-                "diagnostics": rej.rejection.get("diagnostics"),
+                "error": repair_error,
+                "diagnostics": repair_diagnostics,
                 "current_draft": assembled,
             }, ensure_ascii=False)
-            repaired, actual_model = chat_completion(
+            repaired, repaired_model = chat_completion(
                 clean_endpoint, selected_model, [
                     {"role": "system", "content": "Repair only the reported validation error in this Loki JSON response. Keep all valid sections intact."},
                     {"role": "user", "content": repair_prompt},
@@ -657,6 +662,7 @@ def run_local_author(
                     "required": ["summary", "summary_evidence_refs", "ranges", "points", "stories", "proposals", "group_outcomes", "unresolved_questions"],
                 }, ollama_mode=ollama_mode,
             )
+            actual_model = repaired_model or actual_model
             repaired["base_revision"] = prepared["identity"]["base_revision"]
             assembled = _normalize_local_payload(repaired, prepared=prepared, root=root)
             tmp_path.write_text(json.dumps(assembled, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -668,6 +674,7 @@ def run_local_author(
             loki.isolate(root, config_path)
 
         final_report = current.submit(root, tmp_path, expected_revision=expected_revision)
+        final_completion = final_report.get("completion_state") or "unknown"
         run_receipt = {
             "schema_version": "loki.local_llm_run.v1",
             "endpoint": clean_endpoint,
@@ -675,6 +682,7 @@ def run_local_author(
             "actual_model": actual_model,
             "ollama_mode": ollama_mode,
             "prepared_revision": expected_revision,
+            "completion_state": final_completion,
             "result_sha256": final_report.get("result_sha256"),
         }
         runs_dir = root / "local-llm-runs"

@@ -251,12 +251,16 @@ def main(argv=None):
             child.add_argument("--" + field, required=True)
             if command == "submit":
                 child.add_argument("--validate-only", action="store_true")
+                child.add_argument("--include-read-summary", action="store_true")
+            elif command == "read":
+                child.add_argument("--include-read-summary", action="store_true")
         elif command == 'memory':
             child.add_argument("--query")
         elif command == 'continuation':
             child.add_argument('--read-id', required=True)
         elif command == 'draft':
             child.add_argument('--fields')
+            child.add_argument('--receipt-only', action='store_true')
         elif command == 'status':
             child.add_argument('--include-read-summary', action='store_true')
     pack = sub.add_parser("export-pack")
@@ -359,11 +363,15 @@ def main(argv=None):
             elif args.command == 'continuation':
                 result = current.continuation(job, read_id=args.read_id, expected_revision=args.expected_revision)
             elif args.command == 'draft':
+                if args.receipt_only and not args.fields:
+                    raise ValueError('draft_receipt_requires_fields')
                 fields = None
                 if args.fields:
                     path = contained(root, args.fields)
                     fields = load_json(path, policy['max_input_bytes'])
                 result = current.draft(job, fields, expected_revision=args.expected_revision)
+                if args.receipt_only:
+                    result = {k: v for k, v in result.items() if k != 'draft'}
             elif args.command == 'status':
                 status_kwargs = {"expected_revision": args.expected_revision}
                 if args.include_read_summary:
@@ -377,6 +385,8 @@ def main(argv=None):
                     submit_kwargs = {"expected_revision": args.expected_revision}
                     if args.validate_only:
                         submit_kwargs["validate_only"] = True
+                    if getattr(args, "include_read_summary", False):
+                        submit_kwargs["include_read_summary"] = True
                     result = current.submit(job, response, **submit_kwargs)
                 except current.SubmissionRejected as error:
                     print(json.dumps(error.rejection, ensure_ascii=False, indent=2), file=sys.stderr)
@@ -390,7 +400,9 @@ def main(argv=None):
                 operation = current.multimodal if args.command == "read" and isinstance(value, dict) and value.get("action") == "navigate_multimodal" else getattr(current, args.command)
                 result = operation(job, value, expected_revision=args.expected_revision)
     if args.command == 'read':
-        print(current.cli_result_json(result), end='')
+        include_summary = bool(getattr(args, 'include_read_summary', False))
+        print(current.cli_result_json(result, job_root=job,
+                                      include_read_summary=include_summary), end='')
     else:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

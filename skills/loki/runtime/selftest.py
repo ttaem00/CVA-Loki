@@ -200,10 +200,30 @@ def run(runtime, workspace, *, author_mode="current_codex"):
     require(len(recalled["notes"]) == 1 and recalled["provider_calls"] == 0, "selftest_note_recall_failed")
 
 
-    call("submit", *identity, "--response", response, error="editorial_highlight_image_unavailable")
-    payload["proposals"] = []
-    response = write("text-response.json", payload)
+    unverified_image = json.loads(json.dumps(payload))
+    unverified_image["proposals"][0]["image"] = {
+        "frame_ref": "frame:unverified",
+        "alt": "Unverified scene",
+        "caption": "Never delivered",
+    }
+    bad_dry = call("submit", *identity, "--response", write("fake-image-response.json", unverified_image), "--validate-only")
+    require(bad_dry.get("status") == "valid_dry_run"
+            and bad_dry.get("completion_state") == "partial_pending_repair"
+            and bad_dry.get("accepted_highlight_count") == 0
+            and any("frame" in str(item.get("reason") or "").lower()
+                    for item in (bad_dry.get("rejected_proposals") or [])),
+            "selftest_unverified_frame_not_rejected")
+    dry = call("submit", *identity, "--response", response, "--validate-only")
+    require(dry.get("status") == "valid_dry_run"
+            and dry.get("completion_state") == "authored"
+            and dry.get("accepted_highlight_count") == 1
+            and (dry.get("highlight_media_status") or {}).get("state") == "media_unavailable",
+            "selftest_dry_run_media_unavailable_mismatch")
     submitted = call("submit", *identity, "--response", response)
+    require(submitted.get("completion_state") == "authored", "selftest_submitted_completion_state_mismatch")
+    stored_result = json.loads((Path(job) / "result.json").read_text(encoding="utf-8"))
+    require((stored_result.get("highlight_media_status") or {}).get("state") == "media_unavailable",
+            "selftest_submitted_media_unavailable_mismatch")
     require(submitted["external_transport_calls"] == 0 and not submitted["manager_saved"] and not submitted["published"],
             "selftest_submission_authority_changed")
     require(call("submit", *identity, "--response", response) == submitted, "selftest_submit_replay_changed")
@@ -227,7 +247,9 @@ def run(runtime, workspace, *, author_mode="current_codex"):
     require(isinstance(metadata, dict), "selftest_report_metadata_invalid")
     packet = metadata['editorial_review_packet']
     require(packet['broadcast_map']['points'][0]['editorial_priority'] == payload['points'][0]['editorial_priority']
-            and packet['editorial_highlights'] == []
+            and len(packet['editorial_highlights']) == 1
+            and packet['editorial_highlights'][0].get('image') is None
+            and packet['editorial_highlights'][0]['editorial_priority'] == payload['proposals'][0]['editorial_priority']
             and packet['collaboration_periods'] == payload['collaboration_periods'],
             'selftest_optional_review_metadata_lost')
     report_pipeline = metadata.get("summary_pipeline", {})
@@ -255,8 +277,9 @@ def run(runtime, workspace, *, author_mode="current_codex"):
                   "cited_stt_ref_count": len(set(payload["summary_evidence_refs"])),
                   "record_ids": [row["record_id"] for row in records]},
               "checks": ["installed runtime CLI", "doctor ready with no missing dependencies", "prepare replay",
-                         "unread citation rejection", "Highlight without media rejected",
-                         "core text report without Highlights", "complete original texts and source-bound receipt",
+                         "unread citation rejection", "unverified explicit frame_ref rejected per proposal on dry-run",
+                         "core report preserves text-grounded Highlight with media_unavailable status",
+                         "complete original texts and source-bound receipt",
                          "source-linked note and recall", "synthetic fixture response contract validation",
                          "opt-in advisory status and frozen terminal clock", "source-linked optional review metadata",
                          "normal HTML/Markdown/metadata renderer", "submit replay", "changed settled response conflict",

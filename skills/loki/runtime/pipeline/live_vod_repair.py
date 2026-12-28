@@ -320,13 +320,27 @@ def repair(request, *, runtime_root=None, cold_archive_root=None,
     video = str(request.get('videoNo', ''))
     start, end = request.get('fromMs'), request.get('untilMs')
     aligning = request.get('action') == 'align'
+    rebinding = request.get('action') == 'rebind_hls_range'
     inspecting = request.get('action') == 'anchors'
     locating = request.get('action') == 'registered_location'
-    observe_terminal = aligning and request.get('observeTerminal') is True
+    observe_terminal = rebinding or aligning and request.get('observeTerminal') is True
     watch = request.get('watchPlayback') is True and not observe_terminal and alignment_output_root is None
     if (not video.isdecimal() or not (aligning or inspecting or locating) and (type(start) is not int or type(end) is not int
             or not 500 <= end - start <= 120000)):
         raise ValueError('repair_range_invalid')
+    mapping = request.get('mapping')
+    if rebinding and (request.get('heldReason') != 'repair_hls_origin_changed' or 'playbackProof' in request
+            or not isinstance(mapping, dict) or mapping.get('status') != 'aligned'
+            or mapping.get('archive') != archive or mapping.get('videoNo') != video
+            or mapping.get('clockProofVersion') != CLOCK_PROOF_VERSION
+            or any(not re.fullmatch(r'[a-f0-9]{64}', str(mapping.get(key)))
+                   for key in ('sourceRevision', 'sourceIdentity', 'hlsOrigin'))
+            or type(mapping.get('originMs')) is not int or mapping['originMs'] <= 0
+            or type(mapping.get('durationMs')) is not int or mapping['durationMs'] <= 0
+            or type(mapping.get('clockToleranceMs')) is not int or not 0 <= mapping['clockToleranceMs'] <= 100
+            or not isinstance(mapping.get('anchors'), list) or len(mapping['anchors']) != 2
+            or any(not isinstance(anchor, dict) for anchor in mapping['anchors'])):
+        raise ValueError('repair_hls_realign_mapping_invalid')
     with closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True)) as db:
         db.row_factory = sqlite3.Row
         broadcast = db.execute('SELECT * FROM broadcasts').fetchall()
@@ -339,14 +353,18 @@ def repair(request, *, runtime_root=None, cold_archive_root=None,
             return {'status': 'source_checked', 'archive': archive, 'videoNo': video,
                     'broadcastId': broadcast['broadcast_id'], 'database': str(database),
                     'locationReadVersion': 'sqlite-busy-1s-v1'}
-        saved = request.get('mapping')
-        if (not aligning and not inspecting and 'playbackProof' not in request and isinstance(saved, dict)
-                and type(saved.get('durationMs')) is int and saved['durationMs'] > 0):
+        if rebinding and (type(broadcast.get('ended_at_ms')) is not int
+                or type(broadcast['open_at_utc_ms']) is not int
+                or not broadcast['open_at_utc_ms'] <= start < end <= broadcast['ended_at_ms']
+                or not mapping['originMs'] <= start < end <= mapping['originMs'] + mapping['durationMs']):
+            raise ValueError('repair_outside_vod')
+        if (not (aligning or rebinding or inspecting) and 'playbackProof' not in request
+                and isinstance(mapping, dict) and type(mapping.get('durationMs')) is int and mapping['durationMs'] > 0):
 
 
 
 
-            verified = {'verified': True, 'durationSec': saved['durationMs'] / 1000}
+            verified = {'verified': True, 'durationSec': mapping['durationMs'] / 1000}
         else:
             try:
                 replay = metadata(video)
@@ -365,12 +383,14 @@ def repair(request, *, runtime_root=None, cold_archive_root=None,
                           "AND clock_accuracy='provider_program_date_time' ORDER BY start_at_ms", (broadcast['broadcast_id'],)).fetchall()
         eligible = [dict(row) for row in rows if row['end_at_ms'] - row['start_at_ms'] >= 4000
                     and row['end_at_ms'] < broadcast['open_at_utc_ms'] + verified['durationSec'] * 1000 - ANCHOR_MARGIN_SEC * 1000]
-    mapping = request.get('mapping')
 
 
     interior = aligning or inspecting or isinstance(mapping, dict) and mapping.get('clockProofVersion') == CLOCK_PROOF_VERSION
     anchors, anchor_revision, changed_silent_edge = select_anchors(eligible, folder,
         not_before_ms=broadcast['open_at_utc_ms'] + ANCHOR_MARGIN_SEC * 1000 if interior else None)
+    if rebinding and [(a.get('audioId'), a.get('sha256')) for a in mapping['anchors']] != [
+            (a['audio_id'], a['sha256']) for a in anchors]:
+        raise ValueError('repair_anchor_changed')
     if inspecting:
         return {'status': 'anchors_checked', 'anchorRevision': anchor_revision,
             'clockProofVersion': CLOCK_PROOF_VERSION,
@@ -388,7 +408,7 @@ def repair(request, *, runtime_root=None, cold_archive_root=None,
             or prior['source'] is not None and not re.fullmatch(r'[a-f0-9]{64}', str(prior['source']))):
         raise ValueError('repair_playback_proof_changed')
 
-    mapped_origin = mapping.get('hlsOrigin') if not aligning and isinstance(mapping, dict) else None
+    mapped_origin = mapping.get('hlsOrigin') if not (aligning or rebinding) and isinstance(mapping, dict) else None
     origin = prior.get('hlsOrigin') or mapped_origin
 
     def unavailable(error, source_identity):
@@ -410,18 +430,17 @@ def repair(request, *, runtime_root=None, cold_archive_root=None,
     if (not re.fullmatch(r'[a-f0-9]{64}', source.source_revision)
             or abs(source.duration_sec - verified['durationSec']) > 2):
         raise ValueError('repair_source_changed')
+    if rebinding and (mapping['sourceIdentity'] != getattr(source, 'identity_revision', '')
+            or mapping['sourceRevision'] != source.source_revision
+            or mapping['durationMs'] != round(source.duration_sec * 1000)):
+        raise ValueError('repair_hls_realign_source_changed')
     ffmpeg, _ = _tool_paths()
 
     scratch_revision = (mapping['sourceRevision'] if not aligning and isinstance(mapping, dict)
                         and isinstance(mapping.get('sourceRevision'), str) else source.source_revision)
-    identity = hashlib.sha256(json.dumps([CLOCK_PROOF_VERSION, video, scratch_revision, start, end,
-                                          [a['sha256'] for a in anchors]]).encode()).hexdigest()
-
-
-    output = (local_file(alignment_output_root, identity) if alignment_output_root is not None
-              else local_file(folder, 'vod-recovery/' + identity))
-    output.mkdir(parents=True, exist_ok=True)
+    scratch_key = [CLOCK_PROOF_VERSION, video, scratch_revision, start, end, [a['sha256'] for a in anchors]]
     snapshot = None
+    observed_terminal = None
     if urlsplit(source.media_url).path.lower().endswith('.m3u8'):
         from pipeline.downloader import _load_m3u8_media_snapshot
         try:
@@ -434,13 +453,26 @@ def repair(request, *, runtime_root=None, cold_archive_root=None,
         current, sealed, append_only = _hls_origin(*snapshot)
         if any(expected and expected != current for expected in (mapped_origin, origin)):
             raise ValueError('repair_hls_origin_changed')
-        if not sealed and not append_only or not aligning and not mapped_origin and (prior or not sealed):
+        if not sealed and not append_only or not (aligning or rebinding) and not mapped_origin and (prior or not sealed):
 
 
             raise ValueError('repair_hls_origin_unverified')
         origin = current
     elif origin:
         raise ValueError('repair_hls_origin_changed')
+    if rebinding:
+        if snapshot is None or not sealed:
+            raise ValueError('repair_hls_realign_terminal_unverified')
+        observed_terminal = read_terminal_hls_metadata(snapshot[1])
+        if end > mapping['originMs'] + observed_terminal['totalDurationMs']:
+            raise ValueError('repair_outside_vod')
+
+        scratch_key.extend(('rebind_hls_range', mapping['hlsOrigin'], origin))
+    identity = hashlib.sha256(json.dumps(scratch_key).encode()).hexdigest()
+
+    output = (local_file(alignment_output_root, identity) if alignment_output_root is not None
+              else local_file(folder, 'vod-recovery/' + identity))
+    output.mkdir(parents=True, exist_ok=True)
 
     def media_input(offset, duration):
         if snapshot is None:
@@ -455,7 +487,7 @@ def repair(request, *, runtime_root=None, cold_archive_root=None,
         path = local_file(folder, anchor['relative_path'])
         if sha(path) != anchor['sha256']:
             raise ValueError('repair_anchor_changed')
-    if aligning:
+    if aligning or rebinding:
         origins = []
 
 
@@ -499,8 +531,10 @@ def repair(request, *, runtime_root=None, cold_archive_root=None,
             aligned['sourceIdentity'] = source.identity_revision
         if observe_terminal:
             try:
-                observed = read_terminal_hls_metadata(snapshot[1]) if snapshot is not None else \
-                    ReportPlaybackService().terminal_metadata(video, requested_height=360, public_only=True)
+                observed = observed_terminal
+                if observed is None:
+                    observed = read_terminal_hls_metadata(snapshot[1]) if snapshot is not None else \
+                        ReportPlaybackService().terminal_metadata(video, requested_height=360, public_only=True)
                 if (abs(observed['totalDurationMs'] - round(verified['durationSec'] * 1000)) > 2000
                         or abs(observed['totalDurationMs'] - aligned['durationMs']) > 2000):
                     raise ValueError('repair_terminal_duration_mismatch')
@@ -512,8 +546,14 @@ def repair(request, *, runtime_root=None, cold_archive_root=None,
                     'terminal': observed, 'sourceEndMs': aligned['originMs'] + (aligned['clockToleranceMs'] + 1) // 2
                     + max(aligned['durationMs'], observed['totalDurationMs'])}
             except Exception as error:
+                if rebinding:
+                    raise
                 aligned['terminalSource'] = failure_result(error)
-        return aligned
+        if aligning:
+            return aligned
+        if aligned['originMs'] != mapping['originMs']:
+            raise ValueError('repair_hls_realign_source_changed')
+        mapping = aligned
     if (not isinstance(mapping, dict) or mapping.get('status') != 'aligned'
             or mapping.get('archive') != archive or mapping.get('videoNo') != video
             or not same_chzzk_source(source, mapping.get('sourceRevision'), mapping.get('sourceIdentity'))
@@ -540,7 +580,8 @@ def repair(request, *, runtime_root=None, cold_archive_root=None,
     return {'status': 'verified', 'archive': archive, 'videoNo': video, 'fromMs': start, 'untilMs': end,
             'playlist': (fragments / 'index.m3u8').relative_to(folder).as_posix(),
             'anchors': mapping['anchors'], 'clockToleranceMs': mapping['clockToleranceMs'],
-            'sourceRevision': mapping['sourceRevision'], 'originMs': mapping['originMs']}
+            'sourceRevision': mapping['sourceRevision'], 'originMs': mapping['originMs'],
+            **({'alignment': aligned} if rebinding else {})}
 
 def failure_result(error):
 

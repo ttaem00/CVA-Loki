@@ -19,6 +19,7 @@ from pipeline.manager_outline import validate_structured_manager_outline
 from pipeline.models import VODInfo
 from pipeline.outline.schema import hms_to_seconds
 from pipeline.report_artifact_family import (
+    _viewer_payload,
     commit_report_artifact_family,
     present_saved_report_html,
     validate_report_artifact_family,
@@ -269,6 +270,7 @@ class ReviewStore:
             source_id=str(current.get("source_id") or ""), source_url=str(current.get("source_url") or ""),
             thumbnail_url=str(current.get("thumbnail_url") or ""), category=str(current.get("category") or ""))
         snapshot = current.get("report_projection")
+        viewer_tools = _viewer_payload(context.get("html") or "") or None
         rendered = render_summary_report_html(ReportHtmlRenderRequest(report_markdown=markdown, vod_info=vod,
             output_dir="", base=context["base"], highlights=None if isinstance(snapshot, dict) else [],
             chats=None if isinstance(snapshot, dict) else [], community_posts=[], public_url_base="",
@@ -278,6 +280,7 @@ class ReviewStore:
             safe_timeline_comment_context={}, comment_timeline_supplement_learning=deepcopy(
                 current.get("comment_timeline_supplement_learning", {})), outline_source_path="",
             structured_outline=outline, editorial_review_packet=packet, summary_pipeline=current["summary_pipeline"],
+            viewer_editor_tools_source=viewer_tools,
             report_projection_source=deepcopy(snapshot)))
         meta = deepcopy(current)
         meta.update({key: value for key, value in rendered.metadata_sec.items() if key not in VOD_IDENTITY_FIELDS})

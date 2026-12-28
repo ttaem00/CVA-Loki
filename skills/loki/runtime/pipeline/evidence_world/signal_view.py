@@ -749,27 +749,77 @@ def browse_signals(service, *, question_id, families=None, cursor=0, limit=8, ma
         clip_regions = _clip_attention(catalog, allowed)
         clip_attention = dict(total_regions=len(clip_regions), regions=[],
                               original_read=False, meaning_complete=False)
-        for region in clip_regions[:limit]:
+        selected_pairs = []
 
+
+        for region in clip_regions:
             location = {k: v for k, v in region.items() if k != 'clip_cue_rows'}
             proposed = dict(clip_attention, regions=clip_attention['regions'] + [location])
             if len(canonical_json(dict(orientation_base, clip_attention=proposed)).encode()) > max_bytes // 3:
+                selected_pairs = None
                 break
-            clip_attention = proposed
+            clip_attention['regions'].append(location)
+            selected_pairs.append((location, region))
+        if selected_pairs is None:
+            clip_attention['regions'] = []
+            selected_pairs = []
+            n_regions = len(clip_regions)
+
+            spread = []
+            seen_idx = set()
+            for step in range(n_regions):
+                if not spread:
+                    idx_order = [0, n_regions - 1] if n_regions > 1 else [0]
+                else:
+                    idx_order = []
+                    for k in range(1, step + 2):
+                        idx = round(k * (n_regions - 1) / (step + 2))
+                        idx_order.append(idx)
+                for idx in idx_order:
+                    if idx not in seen_idx:
+                        seen_idx.add(idx)
+                        spread.append(idx)
+                if len(seen_idx) == n_regions:
+                    break
+            admitted_indices = []
+            for idx in spread:
+                candidate_indices = sorted(admitted_indices + [idx])
+                candidate_locs = [{k: v for k, v in clip_regions[i].items() if k != 'clip_cue_rows'}
+                                  for i in candidate_indices]
+                proposed = dict(clip_attention, regions=candidate_locs)
+                if len(canonical_json(dict(orientation_base, clip_attention=proposed)).encode()) <= max_bytes // 3:
+                    admitted_indices = candidate_indices
+                else:
+                    break
+            selected_pairs = [({k: v for k, v in clip_regions[i].items() if k != 'clip_cue_rows'}, clip_regions[i])
+                              for i in admitted_indices]
+            clip_attention['regions'] = [loc for loc, _ in selected_pairs]
+        base_bytes = len(canonical_json(orientation_base).encode())
+        detail_budget = max_bytes - FIRST_DETAILS_RESERVE_BYTES
+        cue_budget = min(max_bytes // 2, base_bytes + max(0, (detail_budget - base_bytes) // 2)) if local_reactions else max_bytes // 2
         if clip_attention['regions']:
+            detail_action = dict(action='browse_evidence', args=dict(
+                view='signals', families=['clip'], limit=min(20, max(limit, len(clip_regions))), max_bytes=max_bytes))
             clip_attention.update(clip_cue_columns=['hint_ref', 'title', 'offset_sec', 'duration', 'title_truncated'],
-                cue_status='untrusted_viewer_metadata', detail_action=dict(action='browse_evidence', args=dict(
-                    view='signals', families=['clip'], limit=limit, max_bytes=max_bytes)))
-            for location, region in zip(clip_attention['regions'], clip_regions):
+                cue_status='untrusted_viewer_metadata', detail_action=detail_action)
+            for location, region in selected_pairs:
                 location['clip_cue_rows'] = []
                 location['clip_cues_omitted'] = len(region['clip_cue_rows'])
-                for cue in region['clip_cue_rows']:
-                    location['clip_cue_rows'].append(cue)
+            max_cues = max((len(region['clip_cue_rows']) for _, region in selected_pairs), default=0)
+            budget_full = False
+            for pass_idx in range(max_cues):
+                for location, region in selected_pairs:
+                    if pass_idx >= len(region['clip_cue_rows']):
+                        continue
+                    location['clip_cue_rows'].append(region['clip_cue_rows'][pass_idx])
                     location['clip_cues_omitted'] -= 1
-                    if len(canonical_json(dict(orientation_base, clip_attention=clip_attention)).encode()) > max_bytes // 2:
+                    if len(canonical_json(dict(orientation_base, clip_attention=clip_attention)).encode()) > cue_budget:
                         location['clip_cue_rows'].pop()
                         location['clip_cues_omitted'] += 1
+                        budget_full = True
                         break
+                if budget_full:
+                    break
             page['clip_attention'] = clip_attention
         retrieval = service.retrieval_contract()
         navigation = dict(search_modes=retrieval['modes'])
@@ -780,7 +830,6 @@ def browse_signals(service, *, question_id, families=None, cursor=0, limit=8, ma
         rank_preview = dict(total_regions=len(regions), regions=[], navigation=navigation,
                             original_read=False, meaning_complete=False)
         local = {}
-        detail_budget = max_bytes - FIRST_DETAILS_RESERVE_BYTES
         if local_reactions:
             rank_preview['rank_basis'] = 'producer rank of merged chat clusters across this VOD'
         if scenes:

@@ -563,7 +563,10 @@ def list_registered_reports(*, database_path, roots, base=None, video_no=None, c
     records, unavailable, seen = [], 0, set()
     with closing(_connect(database_path, readonly=True)) as db:
         tier = _check_schema(db)
-        query = "SELECT * FROM reports WHERE vector_mode='producer_memory' AND family_id<>''"
+
+
+        query = ("SELECT report_key,video_no,base,family_id,binding_json,vector_status,vector_mode "
+                 "FROM reports WHERE vector_mode='producer_memory' AND family_id<>''")
         parameters = ()
         if base is not None:
             if not isinstance(base, str) or not base or any(c in base for c in '/\\\x00'):
@@ -579,10 +582,13 @@ def list_registered_reports(*, database_path, roots, base=None, video_no=None, c
             placeholders = ",".join("?" for _ in keys)
             query += f" AND report_key IN ({placeholders})"
             parameters += keys
+        if excluded:
+            query += " AND base NOT IN (SELECT value FROM json_each(?))"
+            parameters += (json.dumps(sorted(excluded)),)
         query += " ORDER BY video_no,base,report_key"
 
 
-        rows = [dict(row) for row in db.execute(query, parameters) if row["base"] not in excluded]
+        rows = [dict(row) for row in db.execute(query, parameters)]
 
     def read_row(row):
         try:

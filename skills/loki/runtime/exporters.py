@@ -610,7 +610,7 @@ def import_web_draft(job_root: Path, draft_path: Path, *, expected_revision: str
         mm_review.get("policy") == "consume_or_defer_v1"
         and (mm_review.get("initial_context") or {}).get("status") == "ready"
     )
-    has_nav = bool(prepared.get("multimodal_navigation") or ((root / "navigation-receipts").is_dir() and any((root / "navigation-receipts").iterdir())))
+    has_nav = bool(prepared.get("multimodal_navigation") or ((root / "navigation-results").is_dir() and any((root / "navigation-results").iterdir())))
     if mm_ready and not has_nav and payload.get("multimodal_decision") is None:
         payload["multimodal_decision"] = {"decision": "defer", "reason": "web_pack_offline_import"}
 
