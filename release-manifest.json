@@ -1,9 +1,9 @@
 {
   "schema_version": "loki.release.v1",
   "version": "3.0.9.6",
-  "source_commit": "8c874927b4478416184fb18d6e9f1f609e27b5a6",
+  "source_commit": "f07c74cc1773f00a7bd1efc6b334fbeda299442f",
   "source_recipe": "skills/loki/runtime/source-recipe.json",
-  "source_recipe_sha256": "b7035c0348d11919894fece2fb8cff64ec334e0b6654a8516496c34bb2d95c14",
+  "source_recipe_sha256": "e725c1b527737ad7352c079343f862a32448c9a1481ab582ba63a92ab21657f4",
   "files": [
     {
       "path": ".agents/plugins/marketplace.json",
@@ -47,8 +47,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "14ece6d074898a96cde7b7314ab2919f36640b1a08ddb8f0b0a336dab4be0759",
-      "bytes": 13038
+      "sha256": "c05eb0e7fbb92a10913b673c0e9a88f686810ee84c283bc70ce872f2b3a18772",
+      "bytes": 13703
     },
     {
       "path": "compose.cpu.yaml",
@@ -187,8 +187,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "a7d514583dc26e430d8b3a3a9700e5a1a1ce472e90b926d6ada943e6b78f91e6",
-      "bytes": 92284
+      "sha256": "6950690d91a55984383316b9bd487243adb07f434406ecd0af88d371dd1fc9e3",
+      "bytes": 93009
     },
     {
       "path": "rules/AGENTS.md",
@@ -354,6 +354,11 @@
       "path": "skills/loki/runtime/loki.py",
       "sha256": "1ba5e431ee438246bf61093d84026ff9234c61ba1210a0c224421e9f9dc52655",
       "bytes": 21228
+    },
+    {
+      "path": "skills/loki/runtime/loki_whisper.py",
+      "sha256": "259ca5556acb945108dae3be5d8b7d1784ce79e0d2c94d31a3ac3a8c82c18126",
+      "bytes": 38362
     },
     {
       "path": "skills/loki/runtime/media_selftest.py",
@@ -1772,13 +1777,13 @@
     },
     {
       "path": "skills/loki/runtime/source-manifest.json",
-      "sha256": "dd584b7dc4e0a721134a54aed533b7dc1f72dc19bec0d1ae62c897cee0ba4a90",
-      "bytes": 346796
+      "sha256": "3abf1655ee5480ee7e8d0ba57b97845c492eafcc6b8b3a6b7e019ad325b41e7a",
+      "bytes": 347961
     },
     {
       "path": "skills/loki/runtime/source-recipe.json",
-      "sha256": "b7035c0348d11919894fece2fb8cff64ec334e0b6654a8516496c34bb2d95c14",
-      "bytes": 308464
+      "sha256": "e725c1b527737ad7352c079343f862a32448c9a1481ab582ba63a92ab21657f4",
+      "bytes": 309524
     },
     {
       "path": "skills/loki/runtime/source_acquire.py",
@@ -1827,8 +1832,8 @@
     },
     {
       "path": "skills/loki/runtime/transcribe.py",
-      "sha256": "37864fb7fa09bfffe3cae615a1ac65b794e5aecd4f5470d2dea97572c1365918",
-      "bytes": 88172
+      "sha256": "f317ef203cbde7519dd2854c6ca89cee46c674980030e819ae1c49d6667b4c51",
+      "bytes": 72462
     },
     {
       "path": "skills/loki/runtime/transcribe_source.py",
@@ -2002,14 +2007,14 @@
     },
     {
       "path": "verify_release.py",
-      "sha256": "6b05be83665a8126a52293575aeaed0e842ca713fc497b0a38072fccce2ae936",
+      "sha256": "55c4dff310a69460a70b0235dc5cb0761a44d3df58327eb22075459990b28466",
       "bytes": 12900
     }
   ],
   "publication": "not_published",
   "rebuild": {
     "version": "3.0.9.6",
-    "tag": "v3.0.9.6-r1",
-    "previous_sha256": "f197b09f1057070a7a4a82dcfcdd7fecfe63e5d9ab91fb0950d16d495091e548"
+    "tag": "v3.0.9.6-r2",
+    "previous_sha256": "064b44301710e70f4281879855f2b8d6f3b2c5befc054da5dc19519a4b24e386"
   }
 }
