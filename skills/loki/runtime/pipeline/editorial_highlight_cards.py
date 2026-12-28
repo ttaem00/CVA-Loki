@@ -26,7 +26,7 @@ import re
 
 import threading
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from decimal import Decimal
 
@@ -543,7 +543,7 @@ def _render_collaboration_periods(periods: list[Mapping[str, Any]]) -> str:
         + '</ul><p>끝 시각은 포함하지 않습니다. 구간 사이의 공백은 미확인입니다.</p></section>'
     )
 
-def _editorial_priority_detail(item: Mapping[str, Any]) -> str:
+def _editorial_priority_detail(item: Mapping[str, Any], *, suppress_reasons: Iterable[str] = ()) -> str:
     try:
         priority = validate_editorial_priority(item.get('editorial_priority'))
     except ValueError:
@@ -552,8 +552,11 @@ def _editorial_priority_detail(item: Mapping[str, Any]) -> str:
         return ''
     tier = {'focus': '먼저 검토', 'normal': '함께 검토', 'later': '뒤에 검토'}[priority['tier']]
     basis = {'author': '작성자 판단', 'manager': '관리자 판단', 'display_review': '검토용 표시'}[priority['basis']]
+    suppressed = {str(reason or '').strip() for reason in suppress_reasons if str(reason or '').strip()}
+    reason_text = str(priority.get('reason') or '').strip()
+    reason_dd = f'<dd>{_esc(reason_text)}</dd>' if reason_text and reason_text not in suppressed else ''
     return ('<dl class="editorial-priority-details"><dt>검토 중요도 · ' + _esc(tier)
-        + ' · ' + _esc(basis) + '</dt><dd>' + _esc(priority['reason']) + '</dd></dl>')
+        + ' · ' + _esc(basis) + '</dt>' + reason_dd + '</dl>')
 
 def render_editorial_highlight_cards(view: Mapping[str, Any], *, video_no: str) -> str:
     """Render one validated editorial view as editor-ready cards."""
@@ -612,6 +615,13 @@ def render_editorial_highlight_cards(view: Mapping[str, Any], *, video_no: str) 
         else:
             card_reason = story_summary or why_notable or "관련 Point를 잇는 승인된 편집 구간입니다."
 
+        show_story_flow = bool(
+            story_summary and story_summary != card_reason
+            and (len(point_refs) <= 1 or story_summary != why_notable)
+        )
+        card_shown: set[str] = {
+            s for s in (card_reason, story_summary if show_story_flow else "") if s
+        }
         point_links: list[str] = []
         for point_ref in point_refs:
             point = points_by_id[point_ref]
@@ -624,9 +634,14 @@ def render_editorial_highlight_cards(view: Mapping[str, Any], *, video_no: str) 
                 if len(point_refs) > 1 else
                 '<span class="point-link-title">이 시작 지점으로 이동</span>'
             )
+            show_point_reason = bool(
+                len(point_refs) > 1 and point_reason and point_reason not in card_shown
+            )
+            if show_point_reason:
+                card_shown.add(point_reason)
             point_reason_html = (
                 f'<p class="point-story-reason">{_esc(point_reason)}</p>'
-                if len(point_refs) > 1 and point_reason else ""
+                if show_point_reason else ""
             )
             point_seek = (
                 '<a class="point-link" '
@@ -640,9 +655,15 @@ def render_editorial_highlight_cards(view: Mapping[str, Any], *, video_no: str) 
                 '<span class="point-link-time">구간 정보 없음</span>'
                 f'{point_title_html}</span>'
             )
+            priority_detail = _editorial_priority_detail(point, suppress_reasons=card_shown)
+            ep = point.get("editorial_priority")
+            if isinstance(ep, Mapping):
+                ep_reason = str(ep.get("reason") or "").strip()
+                if ep_reason:
+                    card_shown.add(ep_reason)
             point_links.append(
                 '<div class="highlight-point-jump">'
-                f'{point_seek}{point_reason_html}{_editorial_priority_detail(point)}</div>'
+                f'{point_seek}{point_reason_html}{priority_detail}</div>'
             )
 
         point_heading = "시작 지점" if len(point_refs) == 1 else f"주요 시작 지점 {len(point_refs)}개"
@@ -701,6 +722,14 @@ def render_editorial_highlight_cards(view: Mapping[str, Any], *, video_no: str) 
             )
             if exclusion_html:
                 source_span_rows.append(exclusion_html)
+            span_reason = str(span.get("reason") or "").strip()
+            span_reason_html = (
+                f'<span class="source-span-reason">{_esc(span_reason)}</span>'
+                if (span_reason and span_reason not in card_shown)
+                else ('<span class="source-span-reason">편집 구간</span>' if not span_reason else "")
+            )
+            if span_reason and span_reason not in card_shown:
+                card_shown.add(span_reason)
             source_span_rows.append(
                 '<li class="source-span-scene" '
                 f'data-start="{_esc(span.get("start_sec"))}" data-end="{_esc(span.get("end_sec"))}">'
@@ -714,13 +743,13 @@ def render_editorial_highlight_cards(view: Mapping[str, Any], *, video_no: str) 
             f'aria-label="{_esc(sec_to_hms(float(span["end_sec"])))} 구간 끝으로 이동" '
             f'href="{_esc(_source_url_at(video_no, float(span["end_sec"])))}">'
             f'{_esc(sec_to_hms(float(span["end_sec"])))}</a></span>'
-                f'<span class="source-span-reason">{_esc(span.get("reason") or "편집 구간")}</span></li>'
+                f'{span_reason_html}</li>'
             )
         source_spans = "".join(source_span_rows)
         story_flow = (
             '<section class="highlight-story-flow"><h4 class="highlight-detail-heading">이야기 흐름</h4>'
             f'<p>{_esc(story_summary)}</p></section>'
-            if story_summary and story_summary != card_reason else ""
+            if show_story_flow else ""
         )
         source_panel = (
             '<section class="source-spans-wrap"><h4 class="highlight-detail-heading">편집 순서</h4>'
@@ -734,7 +763,7 @@ def render_editorial_highlight_cards(view: Mapping[str, Any], *, video_no: str) 
             '<details class="highlight-card-details"><summary>'
             '<span>편집 정보 보기</span>'
             '</summary><div class="highlight-card-details-body">'
-            f'{_editorial_priority_detail(highlight)}{story_flow}{point_nav}{source_panel}</div></details>'
+            f'{_editorial_priority_detail(highlight, suppress_reasons=card_shown)}{story_flow}{point_nav}{source_panel}</div></details>'
         )
         if not has_valid_spans:
             action_html = (
@@ -793,6 +822,7 @@ def render_editorial_highlight_cards(view: Mapping[str, Any], *, video_no: str) 
             '<span class="standalone-point standalone-point-time-link is-disabled" aria-disabled="true">'
             '<span class="standalone-point-time">구간 정보 없음</span></span>'
         )
+        standalone_why = str(story.get("why_notable") or "").strip()
         standalone_links.append(
             '<li class="standalone-point-card">'
             f'{point_seek}'
@@ -801,7 +831,7 @@ def render_editorial_highlight_cards(view: Mapping[str, Any], *, video_no: str) 
             f'<span class="standalone-point-disclosure-title">{_esc(point_title)}</span>'
             '<span class="standalone-point-chevron" aria-hidden="true">›</span></summary>'
             '<div class="point-evidence-body">'
-            f'<p>{_esc(story.get("why_notable") or "-")}</p>{_editorial_priority_detail(point)}</div></details></li>'
+            f'<p>{_esc(standalone_why or "-")}</p>{_editorial_priority_detail(point, suppress_reasons=(standalone_why,))}</div></details></li>'
         )
     standalone_html = (
         f'<section class="standalone-points"><h3>나머지 주요 장면 {len(standalone_links)}개</h3>'

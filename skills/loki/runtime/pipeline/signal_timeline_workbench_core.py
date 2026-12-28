@@ -12,6 +12,8 @@ from pathlib import Path
 
 from typing import Any
 
+from .chat_emoticons import EMOTICON_TOKEN_RE
+
 from .scene_signal_contract import canonical_lane_key, lane_labels, overview_lane_keys
 
 SCHEMA_VERSION = "signal_timeline_workbench.v1"
@@ -401,6 +403,27 @@ def _metadata_events(meta: dict[str, Any]) -> list[dict[str, Any]]:
         )
 
     return events
+
+def _chat_message_sec(item: Any) -> float | None:
+    if not isinstance(item, dict):
+        return None
+    for key in ("sec", "time_sec", "offset_sec"):
+        value = _safe_float(item.get(key))
+        if value is not None:
+            return value
+    ms = _safe_float(item.get("ms"))
+    if ms is not None:
+        return ms / 1000.0
+    return None
+
+def _chat_message_text(item: Any) -> str:
+    if not isinstance(item, dict):
+        return ""
+    for key in ("msg", "message", "text", "content"):
+        if item.get(key):
+            text = EMOTICON_TOKEN_RE.sub("", str(item.get(key) or ""))
+            return _clip_text(text, 80)
+    return ""
 
 def _load_json(path: Path) -> Any:
     try:

@@ -183,6 +183,10 @@ python <runtime>/loki.py --config <workspace>/loki.json read --job-root <job-roo
 검색·탐색 결과는 읽을 위치를 찾는 단서다. 인용하거나 판단에 사용할 STT cue 전체와
 필요한 앞뒤 맥락을 실제로 읽는다. 이전 작성자의 판단, 요약 힌트, 채팅 피크, 검색 순위는
 원문을 대신하지 않는다. 읽기 기록과 원래 식별 값은 변경하지 않는다.
+`author_prompt.text`에 따라 판단하고, 실제로 읽은 원문을 `source_material.stt`의
+`[start_sec, end_sec, text]`와 대조한다. 초안 저장 시 `draft --fields ... --receipt-only`로
+저장 결과만 받을 수 있다. 이어서 쓸 때 `status --include-read-summary`로 이미 전달된 범위를
+확인할 수 있다. 원문을 전달받았다는 기록만으로 내용을 검토했다고 간주하지 않는다.
 
 기본 compact 응답 `ew.owner_read.v1`은 원문을 요약하지 않고 반복 정보를 줄인다.
 `record_columns`와 `record_rows`를 대응시키고 `record_defaults`를 합쳐 읽는다.

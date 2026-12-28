@@ -440,7 +440,9 @@ def _commit_generated_report_artifacts(
 
 
 
-    if database is not None:
+
+
+    if database is not None and _source_platform(vod_info) == "chzzk":
         with _report_family_lock(output_dir, video_no=vod_info.video_no):
             assert_unretained_source()
             try:
@@ -1091,6 +1093,10 @@ def generate_reports(
             metadata["summary_input_diagnostics"] = summary_input_diagnostics
     if isinstance(audio_reaction_metadata, dict) and audio_reaction_metadata:
         metadata.update(audio_reaction_metadata)
+    index_work_dir = _report_index_work_dir(work_dir, output_dir, vod_info.video_no)
+    if work_dir is not None and index_work_dir is None:
+
+        announce_proposal_source = False
     return _commit_generated_report_artifacts(
         output_dir=output_dir,
         vod_info=vod_info,
@@ -1112,7 +1118,7 @@ def generate_reports(
         summary_source_manifest=summary_source_manifest,
         producer_code_version=producer_code_version,
         summary_local_vector_index=summary_local_vector_index,
-        work_dir=_report_index_work_dir(work_dir, output_dir, vod_info.video_no),
+        work_dir=index_work_dir,
         announce_proposal_source=announce_proposal_source,
         collaboration_evidence=collaboration_evidence,
     )

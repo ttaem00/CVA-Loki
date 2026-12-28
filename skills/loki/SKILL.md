@@ -30,10 +30,10 @@ Whisper는 전사, EmbeddingGemma 2는 근거 탐색, 스크립트는 준비·�
 | 보안 문제 보고·재배포 | [보안 안내](references/SECURITY.md), [제3자 고지](references/THIRD_PARTY_NOTICES.md), [이용허락](LICENSE) |
 | 외부 코드·문서 기여 | [기여 안내와 동의 문안](CONTRIBUTING.md) |
 
-배포·플러그인·스킬·요약 메커니즘은 3.0.9.5이며 `latest`도 Loki 3.0.9.5이다. 새 작업의 실제 버전을 확인하고, 이미 준비한
+배포·플러그인·스킬·요약 메커니즘은 3.0.9.6이며 `latest`도 Loki 3.0.9.6이다. 새 작업의 실제 버전을 확인하고, 이미 준비한
 작업의 버전·원자료·응답·예산은 별칭 변경을 이유로 다시 쓰지 않는다.
 
-### 3.0.9.4 실행 모드·다중 호스트·내보내기
+### 3.0.9.6 실행 모드·다중 호스트·내보내기
 
 - **실행 모드 (`--mode lite|normal|full`)**: `source_acquire.py`와 `prepare`는 `lite`(360p 빠른 취득·Warm-Only 벡터·15분 작성 목표), `normal`(480p·전체 채팅·공개 클립·댓글·30분), `full`(720p·전체 사전 수집·결정론적 5분 구간 힌트·60분) 모드를 지원한다.
 - **준비 시간 vs 작성 시간 분리**: 다운로드·STT·임베딩 준비 시간(`prep_time_note`)은 사전 단계이며 작성 예산(`authoring_minutes`)에서 차감하지 않는다.
@@ -85,6 +85,11 @@ Node/npm·FFmpeg·장치별 PyTorch·EmbeddingGemma 2·Whisper·Silero·익명 F
    판단한다. 없는 음성·영상·맥락은 미확인으로 남긴다. 로컬 검색 모델은 판단을 대신하지 않는다.
 5. 작성한 타임라인을 전편 탐색 결과와 대조한 뒤, 설정된 `ko`/`en` 언어로 새 응답 JSON을 직접 작성하고 정확한 준비 revision으로
    `submit`한다. 반환된 Markdown·HTML·메타데이터와 중요한 불확실성을 확인한다.
+
+편집 판단은 `author_prompt.text`에 따른다. 인용할 때는 `source_material.stt`의
+`[start_sec, end_sec, text]`와 같은 행의 원문 ID를 복사한다. 동일한 행은 출현 순서까지
+확인하고, 익명 화자 전환 표시만으로 발언자를 특정하지 않는다. `new_normal_report_created`를
+받으면 작성을 마친다.
 
 원본 응답·원문 읽기 기록·생성 결과를 보존한다. 중단되거나 응답이 바뀌면 먼저 기존 제출
 상태를 확인한다. 충돌을 감추기 위해 중복 작업을 만들지 않는다. 제출은 새 로컬 초안을

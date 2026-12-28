@@ -61,6 +61,7 @@ def _version_contract(root, manifest, plugin):
                 raise ValueError("release_version_contract_changed")
     declarations = {
         "README.md": [f'alt="CVA-Loki {version}', f'alt="버전 {version}"', f'<h1 align="center">CVA-Loki {version}</h1>',
+            f"CVA-Loki-{version}.zip", f"v{version}/SHA256SUMS.txt",
             f"정식 요약 메커니즘 Loki {version}", f"| 기능 | 요약 메커니즘 {version} 동작 |",
             f"| 배포 버전 | `{version}` |",
             f"| 요약 메커니즘 | `{version}` · `latest`는 `{selected}` 선택 |"],

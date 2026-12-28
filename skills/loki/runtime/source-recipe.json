@@ -31,6 +31,10 @@
     "pipeline.manager_outline": [
       "validate_structured_manager_outline"
     ],
+    "pipeline.signal_timeline_workbench": [
+      "_chat_message_sec",
+      "_chat_message_text"
+    ],
     "pipeline.summary.report_html": [
       "ReportHtmlRenderRequest",
       "render_summary_report_html"
@@ -490,6 +494,7 @@
       "source_sha256": "e5275e80f347f5580deeef4515f0635d35798b35f8ea0d31d2cdae4f04b72cbc",
       "symbols": [
         "CHAT_MODE_REACTION_HEAVY",
+        "EMOTICON_TOKEN_RE",
         "aggregate_emoticon_windows",
         "classify_emoticon_windows"
       ],
@@ -815,7 +820,7 @@
     {
       "module": "pipeline.codex_runtime",
       "source_path": "pipeline/codex_runtime.py",
-      "source_sha256": "9804e4d251d801bd28ead35a0eea0ffebfbdec8bd9c2cf5ca2c667010ee9474e",
+      "source_sha256": "e1f1a0729a427ead6afdc8f77d79997558b963e7007f906951c4de45759482ef",
       "symbols": [
         "is_native_linux_release"
       ],
@@ -950,7 +955,7 @@
     {
       "module": "pipeline.collaboration_stage",
       "source_path": "pipeline/collaboration_stage.py",
-      "source_sha256": "75abfe1e87e40f66c82807756d1d25b6fa2652b773e53144a9991f422357a476",
+      "source_sha256": "b350140b66777419c2ac19ae25df407dcb5f6a55d48b1bfa5d93ab88f84ef632",
       "symbols": [
         "finish_report_collaboration",
         "read_report_collaboration",
@@ -986,7 +991,7 @@
         "supports_collaboration_stage",
         "validate_collaboration_periods"
       ],
-      "export_sha256": "c53385ffb8c7d6f32bd2b83e4fae1769d000fbbbf3ea9a2d2bea1f46a2f02515",
+      "export_sha256": "78a1b6ab2a8c368003e912e71e3f02a420c50fda1c54adae9d225afc3f3839b3",
       "overlay": false,
       "trimmed_imports": []
     },
@@ -1011,7 +1016,7 @@
       "export_sha256": "ea3b84c5b0058c7d8a08d4cfc5397f0dc210ef4fad055f43112363ffda613236",
       "overlay": true,
       "trimmed_imports": [],
-      "upstream_sha256": "787d540f6cc87a037c1c9d346c0781b8d652c2f81fdc478d672da5e56b7aed4d"
+      "upstream_sha256": "bff9ab682a70815fe59a83c5ff37baf2a861d25b100b5f5235afff137c94c050"
     },
     {
       "module": "pipeline.comment_adaptive_presentation",
@@ -1723,7 +1728,7 @@
     {
       "module": "pipeline.dayline_origin_cold",
       "source_path": "pipeline/dayline_origin_cold.py",
-      "source_sha256": "1743850e6db5494bc612e2d65bc200ca5181aa19add5ff86ca98cedce0eaa77e",
+      "source_sha256": "5b142102bb34dcce495db69a2372f1473ae1e01d612be38e8304b5ce6cdcd8ff",
       "symbols": [
         "ColdInputUnavailable",
         "_container",
@@ -2186,7 +2191,7 @@
     {
       "module": "pipeline.editorial_current_conversation",
       "source_path": "pipeline/editorial_current_conversation.py",
-      "source_sha256": "2f1b8612ee93e113bc851f24bc679dc7c5a924b33d1d2873534dfa6e003e7c3b",
+      "source_sha256": "6de7c28432f95b483d746d7425cd4e62c24706bc519e832321238c9eeb3c8a90",
       "symbols": [
         "cli_result_json",
         "continuation",
@@ -2208,16 +2213,24 @@
         "SubmissionRejected",
         "_CONTEXT_NOTE_FIELDS",
         "_QUICK_CONTRACT",
+        "_VERIFIED_WIRE_HINTS_SEAL",
+        "_attach_anonymous_voice_hints",
         "_authoring_time",
         "_citation_paths",
         "_code_hashes",
+        "_compute_voice_tags",
         "_continuation",
         "_create",
+        "_duplicate_stt_record_refs",
         "_frame_page_result",
         "_frame_session",
+        "_highlight_media_status",
+        "_is_full_prepared",
         "_job_status",
         "_json",
         "_load",
+        "_load_anonymous_speaker_turns",
+        "_load_wire_read_hints",
         "_local_job_status",
         "_merge_sec_intervals",
         "_mint",
@@ -2227,16 +2240,25 @@
         "_navigation_receipts",
         "_orientation_binding",
         "_prepare_receipt",
+        "_prepared_stat",
         "_reads",
+        "_reassemble_read_record",
+        "_remember_wire_hints_seal",
         "_render",
         "_report_source_kwargs",
         "_require_authored_queue_submission",
+        "_resolve_wire_hints_seal",
         "_service",
         "_session_read_summary",
+        "_stt_citation_refs_for_wire",
+        "_stt_page_windows_sec",
+        "_stt_row_clock_sec",
         "_unreconciled_note_reads",
         "annotations",
         "assert_asset_fresh",
         "bind_current_conversation_job",
+        "bisect_left",
+        "bisect_right",
         "build_lock",
         "canonical_json",
         "cli_result_json",
@@ -2260,11 +2282,12 @@
         "scoped_path_resolver",
         "status",
         "submit",
+        "subprocess",
         "sys",
         "time",
         "uses_loki_308_profile"
       ],
-      "export_sha256": "149295519f09729b0c9be6848a3eaf8c36ec29b0b70104b5366ded65e44a5a81",
+      "export_sha256": "528f4c6db12186fc1c329aa78b6a59440a9b9b7784f57e0e201cbc51dd190466",
       "overlay": false,
       "trimmed_imports": []
     },
@@ -2404,7 +2427,7 @@
     {
       "module": "pipeline.editorial_full_author",
       "source_path": "pipeline/editorial_full_author.py",
-      "source_sha256": "ad0dbc2451d5ec813eb9d747bbae8784c393248611ff29cdc998d28cd3a07ed2",
+      "source_sha256": "a4cb2f56ac79db8e2a92297fe02044aa98cac589aa463dfc99c92d59c7ae5a13",
       "symbols": [
         "OPTIONAL_RESPONSE_FIELDS",
         "RESPONSE_FIELDS",
@@ -2447,7 +2470,7 @@
         "validate_current_conversation_response",
         "validate_response"
       ],
-      "export_sha256": "9ade9b3251f457c0fe929579d32984d1de6eee9be414477c9ddba6b9e33dd864",
+      "export_sha256": "8987147a89e4c6a173717a3d0c52ae893252552ce4fecd30033a95279d814464",
       "overlay": false,
       "trimmed_imports": [
         {
@@ -2481,7 +2504,7 @@
     {
       "module": "pipeline.editorial_highlight_cards",
       "source_path": "pipeline/editorial_highlight_cards.py",
-      "source_sha256": "e9346cd45f7b1fd6317ea900d6c13f947fae868c6766bc2ce6f4f84c4d9dc949",
+      "source_sha256": "922acb24bb2677c067d170fa6d16f2c91b80b3f180b137f24e1c94cdc6feda93",
       "symbols": [
         "EDITORIAL_HIGHLIGHT_CARD_CSS",
         "_source_url_at",
@@ -2500,6 +2523,7 @@
         "EDITORIAL_HIGHLIGHT_CARD_DESIGN",
         "Image",
         "ImageOps",
+        "Iterable",
         "Mapping",
         "OrderedDict",
         "_SCENE_IMAGE_CACHE",
@@ -2540,7 +2564,7 @@
         "validate_editorial_priority",
         "warnings"
       ],
-      "export_sha256": "32ba1c789a4b392f76745414b738df15a2d9fa7a9432e39779c8be5a255f737c",
+      "export_sha256": "b72cfd36b31374a1afe0d42ce6da9927990e080b899f05486a26fe347493cecf",
       "overlay": false,
       "trimmed_imports": []
     },
@@ -2638,10 +2662,12 @@
     {
       "module": "pipeline.editorial_media_request",
       "source_path": "pipeline/editorial_media_request.py",
-      "source_sha256": "72679aa84fce477971e8a7efad1825e03348e3408cd889fe741111b0b26f9b52",
+      "source_sha256": "87f4ea59ae83622ec1cd0a4684a566ddabb6281244d45e9a1c8c99f56597ae36",
       "symbols": [
+        "_safe_media_unavailable_code",
         "current_conversation_media_session",
-        "fill_highlight_images"
+        "fill_highlight_images",
+        "probe_media_coverage_summary"
       ],
       "selected_symbols": [
         "ACQUISITION_REVISION_UNAVAILABLE",
@@ -2655,6 +2681,7 @@
         "SCHEMA",
         "_CLOCK_DISPLAY_UNAVAILABLE",
         "_DISPLAY_UNAVAILABLE",
+        "_SAFE_MEDIA_UNAVAILABLE_CODES",
         "_UNAVAILABLE_COLLECTED_SCENE",
         "_acquire_display_frame",
         "_acquire_window",
@@ -2664,8 +2691,11 @@
         "_display_clock_offset",
         "_display_transcript",
         "_fill_highlight_images",
+        "_is_integrity_error",
+        "_normalize_duration_sec",
         "_published_frozen_original",
         "_retained_vod_binding",
+        "_safe_media_unavailable_code",
         "_seekable_media_copy",
         "_validate_window",
         "current_conversation_media_session",
@@ -2684,12 +2714,15 @@
         "original_media_scope",
         "owned_images",
         "preserve",
+        "probe_media_coverage_summary",
         "production_media_window",
         "retained_vod_read",
         "same_media_clock",
-        "scoped_path_resolver"
+        "scoped_path_resolver",
+        "subprocess",
+        "summarize_media_coverage_from_windows"
       ],
-      "export_sha256": "4d2b93084212569b7a44d576a99bc7939e21a0c7cc057ababa7a0f5f1bf9b83a",
+      "export_sha256": "ee7a609a1c0ee62aa93f0ffb161952ba50cd1be298aae4cc16ae3d9fca8ce5d2",
       "overlay": false,
       "trimmed_imports": []
     },
@@ -3941,7 +3974,7 @@
     {
       "module": "pipeline.evidence_world.signal_view",
       "source_path": "pipeline/evidence_world/signal_view.py",
-      "source_sha256": "7ffd2f81bc199130ffbf7023e8b47ce1880c5ffc5b03cd46fc16a23dea0543c3",
+      "source_sha256": "d22581936b23cc19316e91867d5f83d4a940db59fea812f662039ddf60690876",
       "symbols": [
         "*",
         "LOCAL_REACTION_PROFILE",
@@ -4019,7 +4052,7 @@
         "request_view",
         "zip_longest"
       ],
-      "export_sha256": "38d0a2732da82fea18d2232d15b5cc91bb455f0408e614e9566b720b73222cd7",
+      "export_sha256": "09ba77cdcad907c31039e98411e6a53607a68da3fa31179d2b7f3c797c89fa63",
       "overlay": false,
       "trimmed_imports": []
     },
@@ -4379,7 +4412,7 @@
     {
       "module": "pipeline.live_family_retention",
       "source_path": "pipeline/live_family_retention.py",
-      "source_sha256": "b5ef94faad5ca5e20a680ebd3a83bad1914bf89a4da8f1608cbc06beca539afa",
+      "source_sha256": "ec386d31137960d1221e8c677ba99ad3906907242124f4b7b53b721713e59d7b",
       "symbols": [
         "MAX_FILES",
         "ROUTE_SCHEMA",
@@ -4432,7 +4465,7 @@
     {
       "module": "pipeline.live_original_vod_archive",
       "source_path": "pipeline/live_original_vod_archive.py",
-      "source_sha256": "eb6b63c1f888ad1bd142d69bdbc7c09837c14f9025c7230a9a7218d0c5107a9b",
+      "source_sha256": "19a40959b0b6b5e73fe124ebe9cde13f49fc5217b68f193528ef8e30fffc6e5d",
       "symbols": [
         "ORIGINAL_ARCHIVE_ROW_SQL",
         "ORIGINAL_ARCHIVE_TABLE_SQL",
@@ -4519,7 +4552,7 @@
     {
       "module": "pipeline.live_vod_finalize",
       "source_path": "pipeline/live_vod_finalize.py",
-      "source_sha256": "7be65795753cdb1cf82013c40c535d67fe385a933f2548be4b066cd6629a78d4",
+      "source_sha256": "e1fcebfa2cfc1f8193fb98a99507ee25cb57ad400ef32dafec53e7ee08b1f333",
       "symbols": [
         "live_vod_codex_author_pin",
         "verified_live_transcript"
@@ -4597,7 +4630,7 @@
     {
       "module": "pipeline.live_vod_repair",
       "source_path": "pipeline/live_vod_repair.py",
-      "source_sha256": "902f5c08c82ba3b2de2e9d75591fc34754bb113a348c3db14177e867d2b778c7",
+      "source_sha256": "4526834f93f7119caf368529e917206ead538862b32ad2bd9c90b04649e28644",
       "symbols": [
         "CLOCK_PROOF_VERSION",
         "hls_window",
@@ -4652,7 +4685,7 @@
         "verify_live_vod",
         "wave"
       ],
-      "export_sha256": "14be2de1a8fb43efef954f70a84faa8a2e3e20a04b9a7fcb6f670d36982de28c",
+      "export_sha256": "a9643fb99d4f718ac7aefe856fbe0d98b74c93c0b25e05517bb16e6d16b05e7b",
       "overlay": false,
       "trimmed_imports": [
         {
@@ -4756,7 +4789,7 @@
     {
       "module": "pipeline.loki_skill_queue",
       "source_path": "pipeline/loki_skill_queue.py",
-      "source_sha256": "e3141e5824d27bac408b2e33189e098b900aceb4d086d0c7477fabad85a629bf",
+      "source_sha256": "8990eeaffb9acbaf294135771a3b122c2cbd9125659d77809c079e42acd51671",
       "symbols": [
         "validated_writer_budget"
       ],
@@ -4774,7 +4807,7 @@
     {
       "module": "pipeline.loki_version_policy",
       "source_path": "pipeline/loki_version_policy.py",
-      "source_sha256": "41eb21ea3f88857edfc88195c71fe562467704f98f920e7e80d0547052c968a2",
+      "source_sha256": "98bb8a9342552e817bedaa98833a819a9d897358750cec3cbd985e29121d8442",
       "symbols": [
         "current_pipeline",
         "new_job_defaults",
@@ -4802,7 +4835,7 @@
         "uses_loki_308_profile",
         "uses_loki_saved_html_presentation"
       ],
-      "export_sha256": "b284b8fc2a8ac295938ef7cbe706b0e18c6ba43c8442431debbd55e3dd8ce02f",
+      "export_sha256": "884940719a4c9fc02e72aefe5aba71b1aa3551a7872f48c017e53237ea2307dd",
       "overlay": false,
       "trimmed_imports": []
     },
@@ -4999,7 +5032,7 @@
     {
       "module": "pipeline.media_tools.executor",
       "source_path": "pipeline/media_tools/executor.py",
-      "source_sha256": "8f8418bf0eea6ac14ebd4edd2ff0364c73e2c8d13bfe990ed435de3f594422f8",
+      "source_sha256": "26c5c5246038a0577ee801bd80f23e7ec12526e248e73fc48ca1a218f2124404",
       "symbols": [
         "FRAME_PROFILES",
         "SharedSourcePool",
@@ -5059,7 +5092,7 @@
         "timezone",
         "urlsplit"
       ],
-      "export_sha256": "cecd4678ae7a3d65f19fb65423c11518d25cf1215264c6f7bcdbc34936f2d81f",
+      "export_sha256": "88294d0dee4c13d7b83d3bdd8a2d5d1a1c65e1cf93d6da16f6a1fad4dae12b58",
       "overlay": false,
       "trimmed_imports": []
     },
@@ -5777,6 +5810,8 @@
       "source_path": "pipeline/signal_timeline_workbench.py",
       "source_sha256": "c1e5737ef0dd2d11d65dae4353251a8f152afae5c82586f6732ca67b51733861",
       "symbols": [
+        "_chat_message_sec",
+        "_chat_message_text",
         "build_signal_timeline_workbench"
       ],
       "selected_symbols": [
@@ -5802,6 +5837,8 @@
         "_chat_context_index",
         "_chat_coverage_summary",
         "_chat_events",
+        "_chat_message_sec",
+        "_chat_message_text",
         "_emoticon_reaction_events",
         "_estimate_duration_sec",
         "_explicit_duration_sec",
@@ -5833,7 +5870,7 @@
         "re",
         "validate_signal_timeline_lane_contract"
       ],
-      "export_sha256": "cbafce5c92aee200a305d4e46210963d58ab3ca5e154a1e0a1aa72abd8744b6c",
+      "export_sha256": "c785b985b2fa147ba9fdacf49e0b24f9c4750471a5418ebdd6bc51df171d8981",
       "overlay": false,
       "trimmed_imports": [
         {
@@ -5842,7 +5879,7 @@
         },
         {
           "line": 54,
-          "exported": "from .signal_timeline_workbench_core import DRAFT_SCHEMA_VERSION, SCHEMA_VERSION, _DRAFT_ACTION_LABELS, _LANE_LABELS, _MANAGER_COMMENT_HINT_LANE_KEYS, _MANAGER_CONTEXT_SHADOW_LANE_KEYS, _MAX_MANAGER_COMMENT_HINT_EVENTS, _MAX_MANAGER_CONTEXT_SHADOW_EVENTS, _MAX_VISUAL_SCENE_EVENTS, _ROLE_LABELS, _load_chat_messages, _load_json, _metadata_events, _spread_sample"
+          "exported": "from .signal_timeline_workbench_core import DRAFT_SCHEMA_VERSION, SCHEMA_VERSION, _DRAFT_ACTION_LABELS, _LANE_LABELS, _MANAGER_COMMENT_HINT_LANE_KEYS, _MANAGER_CONTEXT_SHADOW_LANE_KEYS, _MAX_MANAGER_COMMENT_HINT_EVENTS, _MAX_MANAGER_CONTEXT_SHADOW_EVENTS, _MAX_VISUAL_SCENE_EVENTS, _ROLE_LABELS, _chat_message_sec, _chat_message_text, _load_chat_messages, _load_json, _metadata_events, _spread_sample"
         },
         {
           "line": 99,
@@ -5880,6 +5917,8 @@
         "_REACTION_SIGNAL_ALIASES",
         "_ROLE_LABELS",
         "_canonical_event_lane",
+        "_chat_message_sec",
+        "_chat_message_text",
         "_clip_text",
         "_event",
         "_event_id",
@@ -5895,6 +5934,7 @@
       "selected_symbols": [
         "Any",
         "DRAFT_SCHEMA_VERSION",
+        "EMOTICON_TOKEN_RE",
         "Path",
         "SCHEMA_VERSION",
         "_ADAPTIVE_AUDIO_WAVEFORM_ACTIVE_MIN",
@@ -5918,6 +5958,8 @@
         "_ROLE_LABELS",
         "_audio_peak_editor_label",
         "_canonical_event_lane",
+        "_chat_message_sec",
+        "_chat_message_text",
         "_clip_text",
         "_event",
         "_event_id",
@@ -5940,7 +5982,7 @@
         "overview_lane_keys",
         "re"
       ],
-      "export_sha256": "727b588f955fe66b5063692ce3bae0cac713a22736cb0389100962bd45dacb04",
+      "export_sha256": "051d7767fcae2d95124ee33d6cc7784ca40966f3388b27f70121936fb5abc1f2",
       "overlay": false,
       "trimmed_imports": [
         {
@@ -6765,7 +6807,7 @@
     {
       "module": "pipeline.summary.markdown_postprocess",
       "source_path": "pipeline/summary/markdown_postprocess.py",
-      "source_sha256": "e556852ce558e34da923579076cf34ed1f88168b229b00bbe82d105b5e2152b3",
+      "source_sha256": "ddd0f6e5348b2ded2d65a00ead7d06854e8a3996aa3378700a773e570aa2f50d",
       "symbols": [
         "_merge_editorial_review_markdown",
         "_normalize_promoted_anchors_for_inject",
@@ -6843,7 +6885,7 @@
         "source_url_at",
         "urlparse"
       ],
-      "export_sha256": "85e44109e360021ce1e7d0db3a2562622699bc6ca9a6fa3165bb4826e1bf3cf2",
+      "export_sha256": "1cd8c353e4bdfd4b8197bc15ea5bb3116dc0a07b092f7ea583e74b640a88ded4",
       "overlay": false,
       "trimmed_imports": [
         {
@@ -7278,7 +7320,7 @@
     {
       "module": "pipeline.summary.report_generation",
       "source_path": "pipeline/summary/report_generation.py",
-      "source_sha256": "52c6003f7cb4bc09f34ba923ebf64d56fe502a52398a5dc6120e47bb5366196b",
+      "source_sha256": "39fe469ee2e1dee10dfc9aabbc429b443ab643fc4c653f08d2833da6de563718",
       "symbols": [
         "_viewer_clip_window_provenance",
         "generate_reports"
@@ -7342,7 +7384,7 @@
         "timezone",
         "vod_report_run_id"
       ],
-      "export_sha256": "e8ff3bb8adc33b1a1070127b1858125d2e1c8765b465fa7de87a29c858280829",
+      "export_sha256": "b772e75c898621dc803d120d36c8a8f60ec24a54df33694a96aff17d59172cc2",
       "overlay": false,
       "trimmed_imports": [
         {
@@ -8199,7 +8241,7 @@
     {
       "module": "pipeline.vod.outline",
       "source_path": "pipeline/vod/outline.py",
-      "source_sha256": "5e7fb14f4a2125b07e2e5e12a7f4fa53e87f06103af4de4624c1906385b9d685",
+      "source_sha256": "98ea4fcd9e4ca79327defc1ad1354f87ccc7d408cece36f40581973008526fc6",
       "symbols": [
         "automatic_author_budget"
       ],
@@ -8241,7 +8283,7 @@
       "export_sha256": "5b48b4bddd4021d3acb305422b4e75992dc6591325bfb986428a9bba199098d5",
       "overlay": true,
       "trimmed_imports": [],
-      "upstream_sha256": "c7fc2a1d9c5f1cf8d2e8ca3f56a2bb6810f7e80a12e70a59a0d04ac041ceb629"
+      "upstream_sha256": "e96d504b855e968b8b63a0600cfb8909a856205c43bec82e237d7d8d047d72d4"
     },
     {
       "module": "pipeline.vod_retention_observation",
@@ -8275,7 +8317,7 @@
     {
       "module": "pipeline.vod_search_index",
       "source_path": "pipeline/vod_search_index.py",
-      "source_sha256": "2c2c9b4e648cf848b5cbe5b47bf35f8b4e2f3684c8543981489fb726c8ec49f7",
+      "source_sha256": "78075e6953b3716681f79d1c6caaf8cc250715da86054f5c2e11af8744396955",
       "symbols": [
         "*",
         "_plain",
@@ -8345,7 +8387,7 @@
         "validate_summary_local_vector_index",
         "write_status"
       ],
-      "export_sha256": "22123e099bb5bed8eb0f2d30b4ce0442f0d7094b7b14ca4a1472b7aa61694e3a",
+      "export_sha256": "8dce1c519aee58b46dbb04961534108626ccbd8f1f60a5fbdabe23174e776189",
       "overlay": false,
       "trimmed_imports": []
     },
@@ -9240,7 +9282,7 @@
     },
     {
       "source_path": "vendor/chat-analyze-engine/config/loki_versions.json",
-      "source_sha256": "f195e41b5a1e183ffe051655b8f84205f5348d9c23f71c6c7cef8ce20a4002f8"
+      "source_sha256": "217dbf4e1dac74c109121f3b83990907729f3c8805278fb9b010f3bff0d6818e"
     },
     {
       "source_path": "vendor/loki-page-template/provenance.json",
@@ -9486,7 +9528,7 @@
     "yt_dlp",
     "zlib"
   ],
-  "source_commit": "6a5fe7d63403945cc09fc2f818f5139789eff8db",
+  "source_commit": "b3926a7a2f1ef9ab85adb9cfe320b2269c43688d",
   "asset_overlays": [
     {
       "source_path": "scripts/admin/static/report_lifecycle.js",

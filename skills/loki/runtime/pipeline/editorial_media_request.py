@@ -14,6 +14,8 @@ import math
 
 from pathlib import Path
 
+import subprocess
+
 from .evidence_world.contracts import digest, file_hash, native_path, scoped_path_resolver
 
 from .editorial_execution import preserve
@@ -176,7 +178,8 @@ def production_media_window(*, video_path, video_no, work_dir, duration_sec, _re
         observed = _probe_duration(path, ffprobe)
     except Exception as exc:
         from .media_tools.contracts import MediaToolError
-        if (_retained_path is not None or not isinstance(exc, MediaToolError) or exc.code != "media_probe_failed"
+        if (_retained_path is not None or not isinstance(exc, MediaToolError)
+                or exc.code not in ("media_probe_failed", "media_timeout")
                 or not isinstance(exc.__cause__, subprocess.TimeoutExpired)):
             raise
 
@@ -184,9 +187,13 @@ def production_media_window(*, video_path, video_no, work_dir, duration_sec, _re
 
         path = _seekable_media_copy(path, ffmpeg=ffmpeg)
         observed = _probe_duration(path, ffprobe)
-    probe = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0",
-        "-show_entries", "stream=height", "-of", "json", str(path)],
-        capture_output=True, text=True, timeout=60, check=False)
+    try:
+        probe = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=height", "-of", "json", str(path)],
+            capture_output=True, text=True, timeout=60, check=False)
+    except subprocess.TimeoutExpired as exc:
+        from .media_tools.contracts import MediaToolError
+        raise MediaToolError("media_timeout", "Media duration probe timed out.") from exc
     streams = json.loads(probe.stdout).get("streams", []) if probe.returncode == 0 else []
     if len(streams) != 1 or type(streams[0].get("height")) is not int or streams[0]["height"] < 2:
         raise ValueError("production_media_video_unverified")
@@ -255,9 +262,13 @@ def _collected_production_window(*, source, media_ref, output_dir, start_sec=Non
     _, ffprobe = _tool_paths()
     if _probe_duration(path,ffprobe) + .05 < offset + probe_window['duration']:
         raise ValueError('production_media_collected_coverage_unverified')
-    probe = subprocess.run([ffprobe,'-v','error','-select_streams','v:0',
-        '-show_entries','stream=height','-of','json',str(path)],
-        capture_output=True,text=True,timeout=60,check=False)
+    try:
+        probe = subprocess.run([ffprobe,'-v','error','-select_streams','v:0',
+            '-show_entries','stream=height','-of','json',str(path)],
+            capture_output=True,text=True,timeout=60,check=False)
+    except subprocess.TimeoutExpired as exc:
+        from .media_tools.contracts import MediaToolError
+        raise MediaToolError('media_timeout', 'Media duration probe timed out.') from exc
     streams = json.loads(probe.stdout).get('streams',[]) if probe.returncode == 0 else []
     if len(streams)!=1 or type(streams[0].get('height')) is not int or streams[0]['height']<2:
         raise ValueError('production_media_video_unverified')
@@ -712,10 +723,132 @@ def fill_highlight_images(highlights, session, *, selected_image_indexes=(), all
 
 _DISPLAY_UNAVAILABLE = frozenset({
     "source_unavailable", "media_timeout", "media_processing_failed",
-    "frame_count_mismatch", "display_frame_unavailable",
+    "frame_count_mismatch", "display_frame_unavailable", "frame_decode_failed",
+    "window_out_of_range", "media_truncated", "media_probe_failed",
+    "media_tool_unavailable", "ffmpeg_unavailable", "ffprobe_unavailable",
+    "preserved_media_clock_unavailable",
 })
 
 _CLOCK_DISPLAY_UNAVAILABLE = _DISPLAY_UNAVAILABLE | {"display_source_unverified", "display_clock_unverified"}
+
+_SAFE_MEDIA_UNAVAILABLE_CODES = _CLOCK_DISPLAY_UNAVAILABLE | frozenset({
+    "media_not_collected",
+    "source_clock_unavailable",
+})
+
+def _safe_media_unavailable_code(exc):
+    """Positive allow-list: return a safe unavailability code, or None to fail closed."""
+    from .media_tools.contracts import MediaToolError
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return "media_timeout"
+    if isinstance(exc, subprocess.CalledProcessError):
+        return "media_probe_failed"
+    if isinstance(exc, MediaToolError):
+        return exc.code if exc.code in _SAFE_MEDIA_UNAVAILABLE_CODES else None
+    if isinstance(exc, PermissionError):
+        return "source_unavailable"
+    if isinstance(exc, ValueError):
+        code = str(exc)
+        return code if code in _SAFE_MEDIA_UNAVAILABLE_CODES else None
+    return None
+
+def _is_integrity_error(exc):
+    return _safe_media_unavailable_code(exc) is None
+
+def _normalize_duration_sec(duration_sec):
+    try:
+        total = float(duration_sec) if duration_sec is not None else None
+    except (TypeError, ValueError):
+        return None
+    if total is not None and (not math.isfinite(total) or total < 0):
+        return None
+    return total
+
+def summarize_media_coverage_from_windows(windows, duration_sec):
+    """Return compact preserved media bounds without mutating disk state."""
+    total = _normalize_duration_sec(duration_sec)
+    bounds = []
+    for window in windows or ():
+        if not isinstance(window, dict):
+            continue
+        try:
+            start = float(window["start"])
+            end = float(window["end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if math.isfinite(start) and math.isfinite(end) and start >= 0 and end > start:
+            bounds.append([round(start, 3), round(end, 3)])
+    bounds.sort()
+    merged = []
+    for start, end in bounds:
+        if merged and start <= merged[-1][1] + 0.05:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    if not merged:
+        return dict(available=False, status="unavailable", windows_sec=[], max_covered_sec=0.0, duration_sec=total)
+    max_end = max(end for _, end in merged)
+    complete = bool(
+        total is not None
+        and len(merged) == 1
+        and merged[0][0] <= MEDIA_CLOCK_TOLERANCE_SEC
+        and max_end + MEDIA_CLOCK_TOLERANCE_SEC >= total
+    )
+    return dict(
+        available=True,
+        status="complete" if complete else "partial",
+        windows_sec=merged,
+        max_covered_sec=round(max_end, 3),
+        duration_sec=total,
+    )
+
+def probe_media_coverage_summary(media_path, *, duration_sec, media_context_path=None):
+    """Non-destructively summarize actual preserved media coverage for prepare/validate-only."""
+    total = _normalize_duration_sec(duration_sec)
+    if media_context_path is not None:
+        ctx = native_path(media_context_path)
+        if ctx.is_file():
+            try:
+                catalog = json.loads(ctx.read_text(encoding="utf-8"))
+                summary = summarize_media_coverage_from_windows(catalog.get("windows"), total)
+                if catalog.get("original_source"):
+                    summary["original_source_available"] = True
+                if summary["available"] or not media_path:
+                    return summary
+            except (OSError, ValueError):
+                pass
+    if not media_path:
+        return dict(available=False, status="unavailable", windows_sec=[], max_covered_sec=0.0,
+                    duration_sec=total, error="media_not_collected")
+    path = native_path(media_path)
+    if not path.is_file():
+        return dict(available=False, status="unavailable", windows_sec=[], max_covered_sec=0.0,
+                    duration_sec=total, error="source_unavailable")
+    if path.suffix.lower() not in {".mp4", ".mkv", ".webm", ".mov"}:
+        return dict(available=False, status="unavailable", windows_sec=[], max_covered_sec=0.0,
+                    duration_sec=total, error="unsupported_media_format")
+    try:
+        from .media_tools.executor import _probe_duration, _tool_paths
+        _, ffprobe = _tool_paths()
+        observed = float(_probe_duration(path, ffprobe))
+    except PermissionError:
+        return dict(available=False, status="unavailable", windows_sec=[], max_covered_sec=0.0,
+                    duration_sec=total, error="source_unavailable")
+    except subprocess.TimeoutExpired:
+        return dict(available=False, status="unavailable", windows_sec=[], max_covered_sec=0.0,
+                    duration_sec=total, error="media_timeout")
+    except Exception as exc:
+        code = getattr(exc, "code", None) or "media_probe_failed"
+        return dict(available=False, status="unavailable", windows_sec=[], max_covered_sec=0.0,
+                    duration_sec=total, error=str(code))
+    effective_total = total if total is not None else (observed if math.isfinite(observed) and observed > 0 else None)
+    end = min(effective_total, observed) if effective_total is not None and math.isfinite(observed) and observed > 0 else 0.0
+    if end <= 0:
+        return dict(available=False, status="unavailable", windows_sec=[], max_covered_sec=0.0,
+                    duration_sec=effective_total, error="media_truncated")
+    summary = summarize_media_coverage_from_windows([dict(start=0.0, end=end)], effective_total)
+    summary["probed_duration_sec"] = round(observed, 3)
+    return summary
 
 def _fill_highlight_images(highlights, session, selected_image_indexes, allow_missing_images):
     import base64
@@ -737,8 +870,8 @@ def _fill_highlight_images(highlights, session, selected_image_indexes, allow_mi
         return result
     try:
         media_scope(session.cfg, session.source, owner_root=session.owner_root, _verify_window_bytes=False)
-    except (OSError, ValueError):
-        if missing:
+    except (OSError, ValueError) as exc:
+        if missing and (not allow_missing_images or _is_integrity_error(exc)):
             raise
         return result
     checked, groups = set(), {}
@@ -1015,9 +1148,15 @@ def _fill_highlight_images(highlights, session, selected_image_indexes, allow_mi
                                 if replacement is not None:
                                     outcome["automatic_dark_frame_replacement"] = replacement
                         except MediaToolError as exc:
-                            error = exc.code
-                        except (OSError, ValueError):
-                            error = "display_frame_unavailable"
+                            safe_code = _safe_media_unavailable_code(exc)
+                            if safe_code is None:
+                                raise ValueError(f"editorial_media_integrity_failed:{exc.code}") from exc
+                            error = safe_code
+                        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+                            safe_code = _safe_media_unavailable_code(exc)
+                            if safe_code is None and isinstance(exc, ValueError):
+                                raise
+                            error = safe_code or "display_frame_unavailable"
                     if error is not None:
                         outcome["original_source_error"] = error
                         if (allow_missing_images and original is None and not frames
@@ -1047,7 +1186,10 @@ def _fill_highlight_images(highlights, session, selected_image_indexes, allow_mi
                     if window["saved_height"] >= (best_height or (720 if original is not None else 2)):
                         windows = {"acquired": window}
             except MediaToolError as exc:
-                outcome["original_source_error"] = exc.code
+                safe_code = _safe_media_unavailable_code(exc)
+                if safe_code is None and exc.code != "acquisition_source_revision_unavailable":
+                    raise ValueError(f"editorial_media_integrity_failed:{exc.code}") from exc
+                outcome["original_source_error"] = safe_code or exc.code
             except OSError:
                 if original is None:
                     raise
@@ -1060,7 +1202,7 @@ def _fill_highlight_images(highlights, session, selected_image_indexes, allow_mi
             continue
         if len(windows) != 1:
             if original is not None or (allow_missing_images and not windows
-                    and outcome.get("original_source_error") in _DISPLAY_UNAVAILABLE | {None}):
+                    and outcome.get("original_source_error") in _SAFE_MEDIA_UNAVAILABLE_CODES | {"window_out_of_range", None}):
                 continue
             raise ValueError("editorial_highlight_image_unavailable")
         window = next(iter(windows.values()))
@@ -1071,39 +1213,99 @@ def _fill_highlight_images(highlights, session, selected_image_indexes, allow_mi
 
     for (key, exact), group in groups.items():
         decode_root = session.root / "highlight-images" / "decoded" / key
+        items = group["items"]
+        display_options = dict(display_positions=[item[6] for item in items]) if exact else {}
+        batch_error = None
+        receipts = None
         try:
-            display_options = dict(display_positions=[item[6] for item in group["items"]]) if exact else {}
-            receipts = extract_preserved_frames_batch([item[1] for item in group["items"]],
+            receipts = extract_preserved_frames_batch([item[1] for item in items],
                 media=group["window"], output_root=decode_root, output_height=720, **display_options)
-        except (MediaToolError, OSError, ValueError) as exc:
-            if isinstance(exc, ValueError) and not exact:
+        except (MediaToolError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            batch_error = exc
+            batch_code = _safe_media_unavailable_code(exc)
+            if batch_code is None:
+                if isinstance(exc, MediaToolError):
+                    if exc.code == "source_revision_changed":
+                        raise ValueError("editorial_media_source_changed") from exc
+                    raise ValueError(f"editorial_media_integrity_failed:{exc.code}") from exc
                 raise
-            optional_unavailable = (allow_missing_images and not exact
-                                    and isinstance(exc, MediaToolError) and exc.code in _DISPLAY_UNAVAILABLE)
-            if not optional_unavailable and any(item[4] is None for item in group["items"]):
+
+            global_tool_failure = batch_code in {"ffmpeg_unavailable", "ffprobe_unavailable", "media_tool_unavailable"}
+            if allow_missing_images and not exact and len(items) > 1 and not global_tool_failure:
+                per_item = []
+                for item in items:
+                    try:
+                        one = extract_preserved_frames_batch([item[1]],
+                            media=group["window"], output_root=decode_root, output_height=720)
+                        per_item.append((item, one[0] if len(one) == 1 else None, None))
+                    except (MediaToolError, OSError, ValueError, subprocess.TimeoutExpired) as item_exc:
+                        item_code = _safe_media_unavailable_code(item_exc)
+                        if item_code is None:
+                            if isinstance(item_exc, MediaToolError):
+                                if item_exc.code == "source_revision_changed":
+                                    raise ValueError("editorial_media_source_changed") from item_exc
+                                raise ValueError(f"editorial_media_integrity_failed:{item_exc.code}") from item_exc
+                            raise
+                        per_item.append((item, None, item_code))
+                rechecked = set()
+                for (index, request, folder, path, fallback, outcome, position), receipt, item_code in per_item:
+                    if receipt is None:
+                        if fallback is None:
+                            continue
+                        frame = session.frames[fallback["frame_ref"]]
+                        fkey = digest(frame["media"])
+                        if fkey not in rechecked:
+                            _validate_window(frame["media"], catalog, native_path(frame["receipt"]["path"]).parent)
+                            rechecked.add(fkey)
+                        body = dict(manifest=session.spec["manifest"], source_id=catalog["source_id"],
+                            source_revision=catalog["source_revision"], request=request.canonical_payload(),
+                            frames={fallback["frame_ref"]: deepcopy(session.frames[fallback["frame_ref"]])},
+                            decode_error=item_code or "display_frame_unavailable")
+                        finish(index, path, body, outcome)
+                        continue
+                    identity = [request.canonical_payload(), 720]
+                    body = _decoded_frame_body(request, receipt, decode_root=decode_root / digest(identity),
+                        receipt_path=path, window=group["window"], catalog=session.catalog,
+                        cfg=session.cfg, manifest=session.spec["manifest"])
+                    if fallback is not None:
+                        body["frames"][fallback["frame_ref"]] = deepcopy(session.frames[fallback["frame_ref"]])
+                    finish(index, path, body, outcome)
+                continue
+        if batch_error is not None:
+            exc = batch_error
+            if isinstance(exc, ValueError) and not exact and not allow_missing_images:
+                raise
+            optional_unavailable = (
+                allow_missing_images
+                and not exact
+                and _safe_media_unavailable_code(exc) is not None
+            )
+            if not optional_unavailable and any(item[4] is None for item in items):
                 raise ValueError("editorial_highlight_image_unavailable") from exc
             rechecked = set()
-            for index, request, folder, path, fallback, outcome, _ in group["items"]:
+            for index, request, folder, path, fallback, outcome, _ in items:
                 if fallback is None:
                     continue
                 frame = session.frames[fallback["frame_ref"]]
-                key = digest(frame["media"])
-                if not exact and key not in rechecked:
+                fkey = digest(frame["media"])
+                if not exact and fkey not in rechecked:
 
 
                     _validate_window(frame["media"], catalog, native_path(frame["receipt"]["path"]).parent)
-                    rechecked.add(key)
+                    rechecked.add(fkey)
                 body = dict(manifest=session.spec["manifest"], source_id=catalog["source_id"],
                     source_revision=catalog["source_revision"], request=request.canonical_payload(),
                     frames={fallback["frame_ref"]: deepcopy(session.frames[fallback["frame_ref"]])},
-                    decode_error=exc.code if isinstance(exc, MediaToolError) else "display_frame_unavailable")
+                    decode_error=batch_code or "display_frame_unavailable")
                 finish(index, path, body, outcome)
             continue
-        if len(receipts) != len(group["items"]):
+        if len(receipts) != len(items):
             if exact:
                 continue
+            if allow_missing_images and all(item[4] is None for item in items):
+                continue
             raise ValueError("editorial_highlight_image_unavailable")
-        for (index, request, folder, path, fallback, outcome, position), receipt in zip(group["items"], receipts):
+        for (index, request, folder, path, fallback, outcome, position), receipt in zip(items, receipts):
             if exact and "display_frame_error" in receipt:
                 body = dict(manifest=session.spec["manifest"], source_id=catalog["source_id"],
                     source_revision=catalog["source_revision"], request=request.canonical_payload(),
@@ -1329,6 +1531,7 @@ class AuthorMediaSession:
             positions = {1: (8,), 2: (0, 8), 3: (0, 4, 8)}[self.page_size]
             sample = [ordered[i] for i in positions]
             self.active = {ref: self.frames[ref] for ref in sample}
+            self.active_grid = None
             result = dict(status="sample_page_complete", frame_refs=sample,
                           pixels="attached on next author request; not yet interpreted", audio_listened=False)
         body = dict(scope=self.spec, action=action, result=result, frames=self.frames,
@@ -1590,6 +1793,9 @@ class AuthorMediaSession:
                     pixels="attached on next author request; not yet interpreted", audio_listened=False)
 
     def _pending(self, action, state):
+
+        self.active = {}
+        self.active_grid = None
         item = dict(question_id=action["question_id"], state=state, request=deepcopy(action))
         self.pending.append(item)
         preserve(self.root / "pending" / (digest(item)+".json"), item)

@@ -6,6 +6,8 @@ owned report family; manager save and public publication remain separate actions
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
+
 from copy import deepcopy
 
 import hashlib
@@ -17,6 +19,8 @@ import os
 from pathlib import Path
 
 import re
+
+import subprocess
 
 import sys
 
@@ -53,12 +57,16 @@ _QUICK_CONTRACT = dict(
         'ranges', 'points', 'stories', 'proposals',
         'group_outcomes', 'unresolved_questions',
     ],
-    id_rules='Unique IDs: ranges=r1.., points=p1.., stories=s1.. Use actual read e<N> or chat-original:<id> evidence refs.',
-    alignment_rules=('Every story_beat range must lie inside its proposal source_spans and cite used_evidence_ids. '
-                     'Each source span must be covered by native D1 bounds. Use exact evidence times at the '
-                     'edges and split spans across gaps. Points without highlights and highlights without '
-                     'Points are valid. D1 omits parent_id; D2 requires a valid parent_id and content. '
-                     'For original-anchored ranges use only start_evidence_ref and end_evidence_ref.'),
+    id_rules='Unique IDs: ranges=r1.., points=p1.., stories=s1.. Copy exact e<N> from exact [start_sec,end_sec,text] order match, stt_citation_refs, or duplicate_stt_record_refs (never guess first duplicate); cite chat as chat-original:<record_id>.',
+    alignment_rules=('story_beats lie inside proposal source_spans and cite refs in those spans. '
+                     'Each source span [start_sec, end_sec] stays within covered native D1 bounds (contiguous D1 may join; '
+                     'split across unmapped/omitted gaps), and assigned playback cues must overlap positively '
+                     '(span.start_sec < cue.end_sec and cue.start_sec < span.end_sec). Keep distant premises in '
+                     'Story.used_evidence_ids or Point.evidence_refs. Point-only and Point-free Highlights are valid. '
+                     'D1 omits parent_id; D2 requires valid parent_id and content; Point.d2_ref cites D2. '
+                     'Stories match points 1:1 in order by point_ref. estimated_edited_duration={min_sec,max_sec,category:"short"|"medium"|"long"}. '
+                     'group_outcomes covers broadcast_flow_context.inputs[].ref. If multimodal_final_review is ready and unused, '
+                     'set multimodal_decision={"decision":"defer","reason":"..."}. Original-anchored ranges use only start_evidence_ref and end_evidence_ref.'),
     editorial_principles=('Preserve entertainment and exchanges regardless of clip length. Keep supported smaller exchanges '
                           'when a broader interpretation fails. Check distant premises, purpose and counterevidence. '
                           'Before submitting, scan the D2 gaps across the broadcast and check the originals '
@@ -101,8 +109,8 @@ _QUICK_CONTRACT = dict(
             'args': {},
         },
         'read_evidence': {'intervals_sec': [[0, 120], [1800, 1920]], 'families': ['stt', 'chat'], 'context_cues': 2, 'max_bytes': 16000},
-        'search_evidence': {'query': {'text': '<topic keywords>'}, 'families': ['stt', 'chat']},
-        'browse': {'level': 'chunk'},
+        'search_evidence': {'query': {'text': '<topic keywords>', 'families': ['stt']}},
+        'browse_evidence': {'view': 'coverage', 'order': 'chronological'},
         'remember': {'question_id': '<your_question_id>', 'text': '<hypothesis>', 'read_ids': ['<returned read_id>']},
         'read_frames': {'start_sec': 120, 'duration_sec': 10, 'inspection_mode': 'scene'},
         'continuation_cli': 'continuation --job-root <job> --expected-revision <rev> --read-id <returned read_id>',
@@ -155,6 +163,29 @@ def _mint(prepared):
         code_version=i["code_version"], base_revision=i["base_revision"], author=i["author"],
         selected_pipeline=i["selected_pipeline"])
 
+_VERIFIED_WIRE_HINTS_SEAL: dict[str, tuple[str | None, bool, str | None]] = {}
+
+def _prepared_stat(root: Path):
+    try:
+        st = (root / "prepared.json").stat()
+        return (st.st_ino, st.st_size, st.st_mtime_ns)
+    except OSError:
+        return None
+
+def _remember_wire_hints_seal(root: Path, prepared: dict) -> None:
+    resolved = native_path(root).resolve()
+    key = str(resolved)
+    if key in _VERIFIED_WIRE_HINTS_SEAL:
+        _VERIFIED_WIRE_HINTS_SEAL.pop(key, None)
+    elif len(_VERIFIED_WIRE_HINTS_SEAL) >= 16:
+        _VERIFIED_WIRE_HINTS_SEAL.pop(next(iter(_VERIFIED_WIRE_HINTS_SEAL)), None)
+    _VERIFIED_WIRE_HINTS_SEAL[key] = (
+        prepared.get("prepared_revision"),
+        "wire_read_hints_sha256" in prepared,
+        prepared.get("wire_read_hints_sha256"),
+        _prepared_stat(resolved),
+    )
+
 def _load(job_root):
     root = native_path(job_root).resolve()
     prepared, _ = _json(root / "prepared.json")
@@ -185,6 +216,7 @@ def _load(job_root):
             descriptor_status(asset['path'])
     from .evidence_world.contracts import AssetBinding
     assert_asset_fresh(AssetBinding(**prepared["source"]["asset"]))
+    _remember_wire_hints_seal(root, prepared)
     return root, prepared, job
 
 def _service(root, prepared):
@@ -585,10 +617,26 @@ def prepare(spec):
             multimodal_context = LocalNavigationSession(source=source, service=service, media_ref=media,
                 runtime=multimodal_runtime, root=root / 'multimodal',
                 **(dict(cache_root=features['derived_root']) if features else {})).snapshot()
-        _create(root / "author-input.json", dict(quick_contract=_QUICK_CONTRACT,
+        from .editorial_media_request import probe_media_coverage_summary
+        media_coverage = probe_media_coverage_summary(
+            media['path'] if media is not None else None,
+            duration_sec=vod.duration,
+            media_context_path=root / 'media-context.json',
+        )
+        duplicate_stt_record_refs = _duplicate_stt_record_refs(source.get('records') or [])
+        anonymous_voice_turns = _load_anonymous_speaker_turns(
+            source_dir=source_dir,
+            transcript_path=source['asset']['source_locator']['path'],
+            source_sha256=source['asset']['bytes_sha256'],
+            duration_sec=vod.duration,
+        )
+        _create(root / "author-input.json", dict(
+            quick_contract=_QUICK_CONTRACT,
             **(dict(execution_mode=execution_mode) if execution_mode is not None else {}),
             **(dict(local_chunk_hints=local_chunk_hints) if local_chunk_hints is not None else {}),
+            **(dict(duplicate_stt_record_refs=duplicate_stt_record_refs) if duplicate_stt_record_refs else {}),
             base_revision=base_revision, source_material=view,
+            media_coverage=media_coverage,
             response_fields=sorted(RESPONSE_FIELDS), source_id=service.source_id,
             response_optional_fields=dict(collaboration_periods='Optional source_evidence/provisional periods '
                 'with actual original evidence_refs. Never claim manager/verified authority or invent member_vods.'),
@@ -613,25 +661,25 @@ def prepare(spec):
                     world_revision=service.world_revision, question_id='<your question ID>',
                     action='<action>', args={}))
                 + " Set your action and args inside this binding. For read_evidence use "
-                "args={intervals_sec:[[start_sec,end_sec],...],families:['stt' or 'chat'],context_cues:2}, "
-                "or exact record_ids returned by a tool; citation refs such as e1 are not record_ids. "
-                "Input STT rows contain original text and help locate content, but reading those rows "
-                "does not enter this job's read ledger. Before adopting/citing a claim in the first complete "
-                "JSON, genuinely read its needed originals through this job and check their meaning; "
-                "do not postpone all writing until all originals are read. Do not collect receipts without "
-                "reading or delete supported citations merely to pass. Wait for a running command on the "
-                "same job to finish before dependent read/frame/draft commands; independent jobs are separate. "
-                "Original read receipts record delivery only, not understanding. "
-                "The CLI sends ew.owner_read.v1 for compact pages: merge record_defaults with "
-                "zip(record_columns, each record_rows entry) to recover exact original text, IDs and clocks. "
-                "Full provenance remains in the immutable read_id artifact. A next_cursor means unread "
-                "originals remain; call continuation --read-id <returned read_id> with this job root and "
-                "expected revision, then execute its next_original_action unchanged. It preserves the "
-                "same read selector, families, question, page budget and cursor. Do not assemble a cursor-only action. "
-                "A page boundary never establishes meaning completeness."
+                + "args={intervals_sec:[[start_sec,end_sec],...],families:['stt' or 'chat'],context_cues:2}, "
+                + "or exact record_ids returned by a tool; citation refs such as e1 are not record_ids. "
+                + "Input STT rows contain original text and help locate content, but reading those rows "
+                + "does not enter this job's read ledger. Before adopting/citing a claim in the first complete "
+                + "JSON, genuinely read its needed originals through this job and check their meaning; "
+                + "do not postpone all writing until all originals are read. Do not collect receipts without "
+                + "reading or delete supported citations merely to pass. Wait for a running command on the "
+                + "same job to finish before dependent read/frame/draft commands; independent jobs are separate. "
+                + "Original read receipts record delivery only, not understanding. "
+                + "The CLI sends ew.owner_read.v1 for compact pages: merge record_defaults with "
+                + "zip(record_columns, each record_rows entry) to recover exact original text, IDs and clocks. "
+                + "Full provenance remains in the immutable read_id artifact. A next_cursor means unread "
+                + "originals remain; call continuation --read-id <returned read_id> with this job root and "
+                + "expected revision, then execute its next_original_action unchanged. It preserves the "
+                + "same read selector, families, question, page budget and cursor. Do not assemble a cursor-only action. "
+                + "A page boundary never establishes meaning completeness."
                 + (" Optional prior-broadcast lookup is available via action='search_prior_summaries' "
-                   "with args={question_id:'q_prior_1',query:'<term>',limit:3} (max 2 distinct queries/job; "
-                   "citable_as_current_evidence=false; never cite prior_ref in evidence_refs or treat prior events as happening in this VOD)."
+                + "with args={question_id:'q_prior_1',query:'<term>',limit:3} (max 2 distinct queries/job; "
+                + "citable_as_current_evidence=false; never cite prior_ref in evidence_refs or treat prior events as happening in this VOD)."
                    if prior_summaries_catalog is not None else "")),
             working_draft_contract=dict(command='draft', fields_argument='--fields',
                 fields_optional=True, field_names=sorted(RESPONSE_FIELDS | OPTIONAL_RESPONSE_FIELDS),
@@ -682,6 +730,7 @@ def prepare(spec):
             **(dict(execution_mode=execution_mode) if execution_mode is not None else {}),
             code_hashes={**_code_hashes(prompt_path), **prompt_source_hashes},
             source=source, source_sha256=digest(source),
+            duplicate_stt_record_refs=duplicate_stt_record_refs,
             base_path=str(base), vod_info=deepcopy(spec["vod_info"]), packet=packet,
             source_bundle=bundle, retrieval=deepcopy(retrieval), read_page_policy=read_page_policy,
             search_mode=search_mode,
@@ -712,6 +761,17 @@ def prepare(spec):
                     input_sha256=prepared['input_sha256'], started_at=started,
                     preparation_seconds=max(0, started - preparation_started)))
             prepared['authoring_time'] = dict(path=str(clock_path), sha256=file_hash(clock_path))
+        prepared["prepared_revision"] = None
+        wire_hints = dict(
+            schema_version='chzz.wire_read_hints.v1',
+            duplicate_stt_record_refs=duplicate_stt_record_refs,
+        )
+        if anonymous_voice_turns is not None:
+            wire_hints['anonymous_voice_turns'] = anonymous_voice_turns
+        hints_path = root / "wire-read-hints.json"
+        _create(hints_path, wire_hints)
+        prepared['wire_read_hints_sha256'] = file_hash(hints_path)
+        prepared.pop("prepared_revision", None)
         prepared["prepared_revision"] = digest(prepared)
         _create(root / "prepared.json", prepared)
         return _prepare_receipt(root, prepared)
@@ -759,34 +819,106 @@ def _merge_sec_intervals(intervals):
             merged.append([start, end])
     return merged
 
+def _reassemble_read_record(record_id, pieces, native=None):
+    """Reassemble sliced read records with O(1) fast path for unsplit complete rows."""
+    slice_keys = ("raw_char_total", "raw_char_start", "raw_char_end")
+    sliced = [row for row in pieces if any(key in row for key in slice_keys)]
+    if not sliced:
+        complete = [row for row in pieces if row.get("fragment_complete", True) is not False]
+        if not complete:
+            return None
+        texts = [row["raw_text"] for row in complete if isinstance(row.get("raw_text"), str)]
+        if texts and len(set(texts)) > 1:
+            raise ValueError("current_conversation_read_fragment_conflict")
+        text = texts[0] if texts else ""
+    elif any(
+        type(row.get("raw_char_total")) is not int
+        or type(row.get("raw_char_start")) is not int
+        or type(row.get("raw_char_end")) is not int
+        or not isinstance(row.get("raw_text"), str)
+        or row["raw_char_total"] < 0
+        or row["raw_char_start"] < 0
+        or row["raw_char_end"] < row["raw_char_start"]
+        or row["raw_char_end"] > row["raw_char_total"]
+        or len(row["raw_text"]) != row["raw_char_end"] - row["raw_char_start"]
+        for row in sliced
+    ):
+        return None
+    elif len(sliced) == 1:
+        row = sliced[0]
+        if row["raw_char_start"] != 0 or row["raw_char_end"] != row["raw_char_total"]:
+            return None
+        text = row["raw_text"]
+    else:
+        text, end = "", 0
+        total = sliced[0]["raw_char_total"]
+        for row in sorted(sliced, key=lambda r: (r["raw_char_start"], r["raw_char_end"])):
+            start, finish = row["raw_char_start"], row["raw_char_end"]
+            if row["raw_char_total"] != total or start > end:
+                return None
+            if start < end and text[start:min(end, finish)] != row["raw_text"][:min(end, finish) - start]:
+                raise ValueError("current_conversation_read_fragment_conflict")
+            if finish > end:
+                text += row["raw_text"][end - start:]
+                end = finish
+        if end != total:
+            return None
+    if native and record_id in native and text != native[record_id]["raw_text"]:
+        raise ValueError("current_conversation_read_native_text_changed")
+    return text
+
 def _session_read_summary(root, prepared):
     """Summarize delivered original read windows without mutating read pages."""
     stt_windows, chat_windows, read_ids, record_ids = [], [], set(), set()
+    pages, used_cursors, open_cursors, seen_open, fragments = [], set(), [], set(), {}
     action_dir = root / 'action-results'
     if action_dir.is_dir():
         for path in sorted(action_dir.glob('*.json')):
             entry, _ = _json(path)
+            action_args = ((entry.get('action') or {}).get('args') or {})
+            if action_args.get('cursor'):
+                used_cursors.add(action_args['cursor'])
             page = entry.get('result') or {}
             if not page.get('read_id'):
                 continue
+            pages.append(page)
             read_ids.add(page['read_id'])
             for row in page.get('records') or []:
                 rid = row.get('record_id')
                 if rid:
-                    record_ids.add(rid)
-                ti = row.get('time_index') or {}
-                if 'start_us' in ti:
-                    s = ti['start_us'] / 1_000_000
-                    e = ti.get('end_us', ti['start_us']) / 1_000_000
-                    if row.get('family') == 'stt':
-                        stt_windows.append((s, max(s, e)))
-                    elif row.get('family') == 'chat':
-                        chat_windows.append((s, max(s, e)))
+                    fragments.setdefault(rid, []).append(row)
+    source_records = ((prepared.get("source") or {}).get("records") or []) if isinstance(prepared, dict) else []
+    native = {r["record_id"]: r for r in source_records if isinstance(r, dict) and "record_id" in r}
+    for rid, pieces in fragments.items():
+        if _reassemble_read_record(rid, pieces, native) is None:
+            continue
+        record_ids.add(rid)
+        row = pieces[0]
+        ti = next((p.get('time_index') for p in pieces
+                   if isinstance(p.get('time_index'), dict) and 'start_us' in p.get('time_index')), None) or {}
+        if 'start_us' in ti:
+            s = ti['start_us'] / 1_000_000
+            e = ti.get('end_us', ti['start_us']) / 1_000_000
+            if row.get('family') == 'stt':
+                stt_windows.append((s, max(s, e)))
+            elif row.get('family') == 'chat':
+                chat_windows.append((s, max(s, e)))
+    for page in pages:
+        cursor = page.get('next_cursor')
+        if cursor and cursor not in used_cursors and page['read_id'] not in seen_open:
+            seen_open.add(page['read_id'])
+            open_cursors.append(dict(
+                read_id=page['read_id'],
+                next_cursor=cursor,
+                question_id=page.get('question_id'),
+            ))
     return dict(
         completed_read_count=len(read_ids),
         distinct_read_record_count=len(record_ids),
         already_delivered_stt_windows_sec=_merge_sec_intervals(stt_windows),
         already_delivered_chat_windows_sec=_merge_sec_intervals(chat_windows),
+        open_cursors=open_cursors,
+        partial_read_ids=[row['read_id'] for row in open_cursors],
     )
 
 def _unreconciled_note_reads(root, prepared, payload):
@@ -928,15 +1060,96 @@ def read(job_root, action, *, expected_revision):
                 dict(action=action, result=result, result_sha256=digest(result)))
         return result
 
+def _duplicate_stt_record_refs(records):
+    """Map record_id -> exact e<N> only for STT cues sharing identical (start, end, text)."""
+    groups = {}
+    for rec in records or ():
+        if not isinstance(rec, dict) or rec.get('family', 'stt') != 'stt':
+            continue
+        ordinal = rec.get('ordinal')
+        rid = rec.get('record_id')
+        if type(ordinal) is not int or not isinstance(rid, str):
+            continue
+        ti = rec.get('time_index') if isinstance(rec.get('time_index'), dict) else None
+        if ti is not None and 'start_us' in ti and 'end_us' in ti:
+            start_key, end_key = ti['start_us'], ti['end_us']
+        elif 'time_sec' in rec or 'start_sec' in rec:
+            start_key, end_key = rec.get('time_sec', rec.get('start_sec')), rec.get('end_sec')
+        else:
+            continue
+        text_key = rec.get('raw_text') if 'raw_text' in rec else rec.get('text')
+        if text_key is None:
+            continue
+        key = (start_key, end_key, text_key)
+        groups.setdefault(key, []).append((rid, f"e{ordinal + 1}"))
+    out = {}
+    for items in groups.values():
+        if len(items) > 1:
+            for rid, ref in items:
+                out[rid] = ref
+    return out
+
+def _highlight_media_status(highlights, media_coverage, *, fallback_reason=None):
+    """Summarize highlight representative-image availability without altering authored items."""
+    windows = (media_coverage or {}).get('windows_sec') or []
+    duration_sec = (media_coverage or {}).get('duration_sec')
+    missing_ids = []
+    missing_reasons = {}
+    for idx, row in enumerate(highlights or ()):
+        if row.get('image') is not None:
+            continue
+        hid = row.get('highlight_id') or f"h{idx + 1}"
+        missing_ids.append(hid)
+        spans = row.get('source_spans') or []
+        covered = False
+        for span in spans:
+            try:
+                s, e = float(span['start_sec']), float(span['end_sec'])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if any(w[0] < e and s < w[1] for w in windows if isinstance(w, list) and len(w) == 2):
+                covered = True
+                break
+        if fallback_reason:
+            reason = fallback_reason
+        elif not windows:
+            reason = (media_coverage or {}).get('error') or 'media_not_collected'
+        elif not covered:
+            reason = 'window_out_of_range'
+        else:
+            reason = 'display_frame_unavailable'
+        missing_reasons[hid] = reason
+    if not missing_ids:
+        state = 'complete'
+    elif not windows and (fallback_reason or (media_coverage or {}).get('status') == 'unavailable'):
+        state = 'media_unavailable'
+    else:
+        state = 'partial_media_pending'
+    return dict(
+        state=state,
+        missing_highlight_ids=missing_ids,
+        missing_reasons=missing_reasons,
+        preserved_windows_sec=windows,
+        duration_sec=duration_sec,
+        media_available=bool((media_coverage or {}).get('available')),
+    )
+
 def _frame_page_result(session, result, *, include_grid=False):
     """Return this page's actual owned image locators for the current writer."""
+    frame_refs = list(result.get('frame_refs', []))
     frames = [dict(frame_ref=ref, source_sec=session.active[ref]['source_sec'],
                    image=deepcopy(session.active[ref]['image']),
                    **{key:deepcopy(session.active[ref][key]) for key in ('time_binding', 'source_interval_sec')
-                      if key in session.active[ref]}) for ref in result.get('frame_refs', [])]
+                      if key in session.active[ref]}) for ref in frame_refs]
+    grid = session.active_grid if include_grid and result.get('status') != 'pending' and frame_refs else None
+    if isinstance(grid, dict):
+        cell_refs = {cell.get('frame_ref') for cell in (grid.get('cells') or ()) if isinstance(cell, dict)}
+        if cell_refs != set(frame_refs):
+            grid = None
+    else:
+        grid = None
     return dict(result, frames=frames,
-                **(dict(preview_grid=deepcopy(session.active_grid))
-                   if include_grid and session.active_grid else {}),
+                **(dict(preview_grid=deepcopy(grid)) if grid is not None else {}),
                 pixels='Inspect the returned local images; paths are not a visual interpretation.',
                 pixels_seen='UNVERIFIED', audio_listened=False)
 
@@ -956,7 +1169,21 @@ def _frame_session(root, prepared):
             raise ValueError('current_conversation_read_changed')
         result = _frame_page_result(session, session.dispatch(action), include_grid=bool(prepared.get('feature_profile')))
         if result != entry['result']:
-            raise ValueError('current_conversation_frame_read_changed')
+
+            legacy_ok = (
+                bool(prepared.get('feature_profile'))
+                and result.get('status') == 'pending'
+                and not result.get('frame_refs')
+                and not result.get('frames')
+                and 'preview_grid' not in result
+                and isinstance(entry['result'], dict)
+                and isinstance(entry['result'].get('preview_grid'), dict)
+                and {**result, 'preview_grid': entry['result']['preview_grid']} == entry['result']
+            )
+            if not legacy_ok:
+                raise ValueError('current_conversation_frame_read_changed')
+            session.active = {}
+            session.active_grid = None
         delivered.update({ref:deepcopy(session.active[ref]) for ref in result.get('frame_refs', [])})
     return session, delivered
 
@@ -1165,21 +1392,9 @@ def _reads(root, prepared):
             fragments.setdefault(row["record_id"], []).append(row)
     native = {r["record_id"]: r for r in prepared["source"]["records"]}
     for record_id, pieces in fragments.items():
-        text, end = "", 0
-        total = pieces[0]["raw_char_total"]
-        for row in sorted(pieces, key=lambda r: (r["raw_char_start"], r["raw_char_end"])):
-            start, finish = row["raw_char_start"], row["raw_char_end"]
-            if row["raw_char_total"] != total or start > end:
-                break
-            if start < end and text[start:min(end, finish)] != row["raw_text"][:min(end, finish)-start]:
-                raise ValueError("current_conversation_read_fragment_conflict")
-            if finish > end:
-                text += row["raw_text"][end-start:]
-                end = finish
-        if end != total:
+        text = _reassemble_read_record(record_id, pieces, native)
+        if text is None:
             continue
-        if record_id in native and text != native[record_id]["raw_text"]:
-            raise ValueError("current_conversation_read_native_text_changed")
         complete_ids.add(record_id)
         row = pieces[0]
         if row["family"] == "chat" and row.get("time_index"):
@@ -1234,7 +1449,7 @@ def _require_authored_queue_submission(root, response, result, duration_sec):
     proposals = result["unresolved_proposals"]
     flows = result["unresolved_group_outcomes"]
     findings = []
-    for problem in proposals[:8]:
+    for problem in proposals:
         index = problem["proposal_index"]
         proposal = response["proposals"][index]
         spans = proposal.get("source_spans") if isinstance(proposal, dict) else None
@@ -1256,7 +1471,7 @@ def _require_authored_queue_submission(root, response, result, duration_sec):
     )
     raise error
 
-def submit(job_root, response_path, *, expected_revision, validate_only=False):
+def submit(job_root, response_path, *, expected_revision, validate_only=False, include_read_summary=False):
     """Validate one new author response; terminal unknown submissions are never resent."""
     from .editorial_full_author import _prepare_author_highlight_images, validate_current_conversation_response
     from .editorial_highlight_projection import build_qg1_preview, validate_qg1_preview_payload
@@ -1316,7 +1531,8 @@ def submit(job_root, response_path, *, expected_revision, validate_only=False):
             result = validate_current_conversation_response(semantic_payload, job=job, source=prepared["source"],
                 packet=packet, duration_sec=prepared["vod_info"]["duration"], raw_sha256=raw_sha,
                 source_reads=receipts)
-            _require_authored_queue_submission(root, semantic_payload, result, prepared["vod_info"]["duration"])
+            if not validate_only:
+                _require_authored_queue_submission(root, semantic_payload, result, prepared["vod_info"]["duration"])
         except ValueError as exc:
             diagnostics = deepcopy(getattr(exc, 'submission_diagnostics', {}))
             for field in ('item_path', 'range_findings', 'flow_findings'):
@@ -1369,27 +1585,93 @@ def submit(job_root, response_path, *, expected_revision, validate_only=False):
         bind_collaboration_lane(result, retained=retained.get('collaboration_periods'),
             retained_diagnostics=retained.get('collaboration_diagnostics'),
             duration_sec=prepared['vod_info']['duration'])
-        if not validate_only and uses_loki_308_profile(prepared['identity']['selected_pipeline']) and result.get('highlights'):
+        media_warnings = []
+        highlight_media_status = None
+        if uses_loki_308_profile(prepared['identity']['selected_pipeline']) and result.get('highlights'):
+            from .editorial_media_request import (
+                _safe_media_unavailable_code, current_conversation_media_session, probe_media_coverage_summary,
+            )
+            media_init_error = None
+            media_ref = prepared.get('media_source')
+            media_coverage = probe_media_coverage_summary(
+                media_ref['path'] if media_ref is not None else None,
+                duration_sec=prepared['vod_info']['duration'],
+                media_context_path=root / 'media-context.json',
+            )
+            if validate_only:
+
+                highlight_media_status = _highlight_media_status(result['highlights'], media_coverage)
+                for hid in highlight_media_status['missing_highlight_ids']:
+                    media_warnings.append(
+                        f"highlight_image_pending_media_coverage:{hid}:{highlight_media_status['missing_reasons'][hid]}"
+                    )
+            else:
 
 
-            if media is None and any(row.get('image') is None for row in result['highlights']):
-                from .editorial_media_request import current_conversation_media_session
-                media = current_conversation_media_session(root=root, prepared=prepared)
-            result['highlights'] = _prepare_author_highlight_images(result['highlights'], media)
+                try:
+                    if media is None and any(row.get('image') is None for row in result['highlights']):
+                        from .media_tools.contracts import MediaToolError
+                        try:
+                            media = current_conversation_media_session(root=root, prepared=prepared)
+                        except (OSError, ValueError, MediaToolError, subprocess.SubprocessError) as exc:
+                            safe_code = _safe_media_unavailable_code(exc)
+                            if safe_code is None:
+                                if isinstance(exc, MediaToolError):
+                                    raise ValueError(f"editorial_media_integrity_failed:{exc.code}") from exc
+                                raise
+                            media_init_error = safe_code
+                            media = None
+                    result['highlights'] = _prepare_author_highlight_images(
+                        result['highlights'], media, allow_missing_images=True
+                    )
+                except ValueError as exc:
+                    rejection = dict(schema_version='chzz.current_conversation_rejection.v1', status='rejected',
+                        raw_response_sha256=raw_sha, prepared_revision=expected_revision,
+                        error=str(exc), diagnostics=deepcopy(getattr(exc, 'submission_diagnostics', {})),
+                        external_transport_calls=0)
+                    _create(root / 'response-rejections' / (raw_sha + '-' + digest(rejection) + '.json'), rejection)
+                    raise SubmissionRejected(rejection) from exc
+                if (root / 'media-context.json').is_file():
+                    media_coverage = probe_media_coverage_summary(
+                        media_ref['path'] if media_ref is not None else None,
+                        duration_sec=prepared['vod_info']['duration'],
+                        media_context_path=root / 'media-context.json',
+                    )
+                highlight_media_status = _highlight_media_status(
+                    result['highlights'], media_coverage, fallback_reason=media_init_error
+                )
+            result['highlight_media_status'] = highlight_media_status
         preview = build_qg1_preview(broadcast_map=projected["outline"], editorial_result=result,
             quality=quality, story_selection=projected["story_shadow"]["story_point_selection"],
             source_broadcast_map=projected["outline"], projection_mode="qg1_review_candidate")
         validate_qg1_preview_payload(preview, expected_broadcast_map=projected["outline"])
         if validate_only:
-            return dict(
+            warnings = list(_unreconciled_note_reads(root, prepared, payload)) + media_warnings
+            rejected = result.get("rejected_proposals") or []
+            unresolved_outcomes = result.get("unresolved_group_outcomes") or []
+            for rej in rejected:
+                warnings.append(f"rejected_proposal:{rej.get('proposal_index')}:{rej.get('reason')}")
+            if unresolved_outcomes:
+                warnings.append("unresolved_group_outcomes_present")
+            dry_run = dict(
                 status='valid_dry_run',
+                completion_state=result['completion_state'],
+                accepted_highlight_count=len(result.get('highlights') or []),
                 prepared_revision=expected_revision,
                 raw_response_sha256=raw_sha,
-                warnings=_unreconciled_note_reads(root, prepared, payload),
-                read_summary=_session_read_summary(root, prepared),
+                warnings=warnings,
                 written=False,
                 external_transport_calls=0,
             )
+            if highlight_media_status is not None:
+                dry_run['highlight_media_status'] = highlight_media_status
+            if rejected:
+                dry_run['rejected_proposals'] = rejected
+            if unresolved_outcomes:
+                dry_run['unresolved_group_outcomes'] = unresolved_outcomes
+            if include_read_summary:
+                dry_run['read_summary'] = _session_read_summary(root, prepared)
+            return dry_run
 
         raw = native_path(response_path).read_bytes()
         if hashlib.sha256(raw).hexdigest() != raw_sha:
@@ -1447,17 +1729,349 @@ def _report_source_kwargs(prepared):
     kwargs.pop('signal_highlights')
     return kwargs
 
-def cli_result_json(result, *, job_root=None, include_read_summary=False):
+def _load_anonymous_speaker_turns(*, source_dir, transcript_path, source_sha256, duration_sec=None):
+    """Load hash-bound anonymous voice-change/overlap hints if staged alongside the SRT."""
+    import math
+    def _finite_num(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
+    try:
+        candidate = native_path(source_dir) / (native_path(transcript_path).stem + '.anonymous_turns.json')
+        if not candidate.is_file():
+            return None
+        data = json.loads(candidate.read_text(encoding='utf-8-sig'))
+        if (not isinstance(data, dict)
+                or data.get('schema_version') != 'chzz.anonymous_voice_turns.v1'
+                or data.get('source_sha256') != source_sha256
+                or data.get('speaker_names_verified') is not False):
+            return None
+        if (duration_sec is not None and _finite_num(duration_sec)
+                and _finite_num(data.get('duration_sec'))
+                and abs(float(data['duration_sec']) - float(duration_sec)) > 2.0):
+            return None
+        transitions = [round(float(x), 2) for x in (data.get('transitions_sec') or ()) if _finite_num(x)]
+        overlaps = [[round(float(pair[0]), 2), round(float(pair[1]), 2)]
+                    for pair in (data.get('overlaps_sec') or ())
+                    if isinstance(pair, (list, tuple)) and len(pair) == 2
+                    and _finite_num(pair[0]) and _finite_num(pair[1])
+                    and float(pair[1]) > float(pair[0])]
+        if not transitions and not overlaps:
+            return None
+        return dict(transitions_sec=sorted(transitions), overlaps_sec=sorted(overlaps))
+    except (OSError, ValueError, TypeError, OverflowError):
+        return None
+
+def _stt_page_windows_sec(result):
+    """Return merged (start_sec, end_sec) intervals across STT rows (supports time_index)."""
+    import math
+    intervals = []
+    def _is_num(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
+    def _push(start_val, end_val):
+        if _is_num(start_val):
+            s = float(start_val)
+            e = float(end_val) if _is_num(end_val) and float(end_val) >= s else s
+            intervals.append((s, e))
+    def _push_time_index(ti):
+        if isinstance(ti, dict) and _is_num(ti.get('start_us')) and _is_num(ti.get('end_us')):
+            _push(float(ti['start_us']) / 1_000_000.0, float(ti['end_us']) / 1_000_000.0)
+            return True
+        return False
+    for row in result.get('records') or ():
+        if isinstance(row, dict) and row.get('family', 'stt') == 'stt':
+            if not _push_time_index(row.get('time_index')):
+                _push(row.get('time_sec', row.get('start_sec')), row.get('end_sec'))
+    cols = result.get('record_columns')
+    rows = result.get('record_rows')
+    defaults = result.get('record_defaults') or {}
+    if isinstance(cols, list) and isinstance(rows, list) and rows:
+        fam_idx = cols.index('family') if 'family' in cols else None
+        ti_idx = cols.index('time_index') if 'time_index' in cols else None
+        s_idx = cols.index('start_sec') if 'start_sec' in cols else (cols.index('time_sec') if 'time_sec' in cols else None)
+        e_idx = cols.index('end_sec') if 'end_sec' in cols else None
+        for row in rows:
+            if not isinstance(row, list):
+                continue
+            fam = row[fam_idx] if fam_idx is not None and fam_idx < len(row) else defaults.get('family', 'stt')
+            if fam != 'stt':
+                continue
+            ti = row[ti_idx] if ti_idx is not None and ti_idx < len(row) else defaults.get('time_index')
+            if _push_time_index(ti):
+                continue
+            sv = row[s_idx] if s_idx is not None and s_idx < len(row) else defaults.get('start_sec', defaults.get('time_sec'))
+            ev = row[e_idx] if e_idx is not None and e_idx < len(row) else defaults.get('end_sec')
+            _push(sv, ev)
+    if not intervals:
+        return []
+    intervals.sort()
+    merged = [list(intervals[0])]
+    for s, e in intervals[1:]:
+        if s <= merged[-1][1] + 5.0:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e])
+    return [(s, e) for s, e in merged]
+
+def _stt_row_clock_sec(ti, start_val, end_val):
+    import math
+    def _is_num(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
+    if isinstance(ti, dict) and _is_num(ti.get('start_us')) and _is_num(ti.get('end_us')):
+        s = float(ti['start_us']) / 1_000_000.0
+        e = float(ti['end_us']) / 1_000_000.0
+        return s, max(s, e)
+    if _is_num(start_val):
+        s = float(start_val)
+        e = float(end_val) if _is_num(end_val) and float(end_val) >= s else s
+        return s, e
+    return None
+
+def _compute_voice_tags(stt_items, transitions, overlaps):
+    """Map STT row index -> compact anonymous voice marker using binary search."""
+    if not stt_items or (not transitions and not overlaps):
+        return {}, {}
+    ov_starts = [ov[0] for ov in overlaps]
+    max_ov_dur = max(((ov[1] - ov[0]) for ov in overlaps), default=0.0)
+    row_tags = {}
+    cue_tags = {}
+    prev_end = None
+    for row_idx, rid, s, e in stt_items:
+        parts = []
+        if transitions:
+            if prev_end is not None and 0.0 <= s - prev_end <= 5.0:
+                entry_lo = max(prev_end - 0.55, s - 0.65)
+            else:
+                entry_lo = s - 0.45
+            entry_hi = min(e, s + 0.45)
+            if entry_hi >= entry_lo and bisect_right(transitions, entry_hi) > bisect_left(transitions, entry_lo):
+                parts.append('turn')
+            if e - s > 0.70:
+                inner_lo, inner_hi = s + 0.45, e - 0.20
+                if inner_hi >= inner_lo and bisect_right(transitions, inner_hi) > bisect_left(transitions, inner_lo):
+                    parts.append('turn_within')
+        if overlaps:
+            ov_lo = max(s + 0.05, s)
+            ov_hi = max(e - 0.05, s)
+            scan_start = bisect_left(ov_starts, ov_lo - max_ov_dur)
+            scan_end = bisect_left(ov_starts, ov_hi)
+            for k in range(scan_start, scan_end):
+                ov_s, ov_e = overlaps[k]
+                if ov_e > ov_lo and ov_s < ov_hi:
+                    parts.append('overlap')
+                    break
+        if parts:
+            tag = '+'.join(parts)
+            row_tags[row_idx] = tag
+            if isinstance(rid, str) and rid:
+                cue_tags[rid] = tag
+        prev_end = e
+    return row_tags, cue_tags
+
+def _attach_anonymous_voice_hints(result, anon_turns):
+    """Attach untruncated window hints and cue-local voice_hint markers without mutating stored pages."""
+    if not isinstance(anon_turns, dict):
+        return result, None
+    windows = _stt_page_windows_sec(result)
+    if not windows:
+        return result, None
+    transitions = sorted(anon_turns.get('transitions_sec') or ())
+    overlaps = sorted(anon_turns.get('overlaps_sec') or ())
+    page_transitions = [t for t in transitions if any(s <= t <= e for s, e in windows)]
+    page_overlaps = [ov for ov in overlaps if any(ov[0] < e and ov[1] > s for s, e in windows)]
+    stt_items = []
+    is_compact = (result.get('schema_version') == 'ew.owner_read.v1'
+                  and isinstance(result.get('record_columns'), list)
+                  and isinstance(result.get('record_rows'), list))
+    if is_compact:
+        cols = result['record_columns']
+        rows = result['record_rows']
+        defaults = result.get('record_defaults') or {}
+        fam_idx = cols.index('family') if 'family' in cols else None
+        rid_idx = cols.index('record_id') if 'record_id' in cols else None
+        ti_idx = cols.index('time_index') if 'time_index' in cols else None
+        s_idx = cols.index('start_sec') if 'start_sec' in cols else (cols.index('time_sec') if 'time_sec' in cols else None)
+        e_idx = cols.index('end_sec') if 'end_sec' in cols else None
+        for idx, row in enumerate(rows):
+            if not isinstance(row, list):
+                continue
+            fam = row[fam_idx] if fam_idx is not None and fam_idx < len(row) else defaults.get('family', 'stt')
+            if fam != 'stt':
+                continue
+            rid = row[rid_idx] if rid_idx is not None and rid_idx < len(row) else defaults.get('record_id')
+            ti = row[ti_idx] if ti_idx is not None and ti_idx < len(row) else defaults.get('time_index')
+            sv = row[s_idx] if s_idx is not None and s_idx < len(row) else defaults.get('start_sec', defaults.get('time_sec'))
+            ev = row[e_idx] if e_idx is not None and e_idx < len(row) else defaults.get('end_sec')
+            clock = _stt_row_clock_sec(ti, sv, ev)
+            if clock is not None:
+                stt_items.append((idx, rid, clock[0], clock[1]))
+    else:
+        for idx, row in enumerate(result.get('records') or ()):
+            if not isinstance(row, dict) or row.get('family', 'stt') != 'stt':
+                continue
+            clock = _stt_row_clock_sec(row.get('time_index'), row.get('start_sec', row.get('time_sec')), row.get('end_sec'))
+            if clock is not None:
+                stt_items.append((idx, row.get('record_id'), clock[0], clock[1]))
+    row_tags, cue_tags = _compute_voice_tags(stt_items, transitions, overlaps)
+    if not page_transitions and not page_overlaps and not row_tags:
+        return result, None
+    wired = result
+    if row_tags:
+        if is_compact:
+            cols = result['record_columns']
+            rows = result['record_rows']
+            if 'voice_hint' not in cols:
+                wired = {
+                    **result,
+                    'record_columns': [*cols, 'voice_hint'],
+                    'record_rows': [[*row, row_tags.get(idx)] for idx, row in enumerate(rows)],
+                }
+        elif isinstance(result.get('records'), list):
+            wired = {
+                **result,
+                'records': [
+                    ({**row, 'voice_hint': row_tags[idx]} if idx in row_tags and isinstance(row, dict) else row)
+                    for idx, row in enumerate(result['records'])
+                ],
+            }
+    payload = dict(
+        transitions_sec=page_transitions,
+        overlaps_sec=page_overlaps,
+        note='anonymous voice-change/overlap hints only; speaker names unverified',
+    )
+    if cue_tags:
+        payload['cue_hints'] = cue_tags
+    return wired, payload
+
+def _stt_citation_refs_for_wire(result, *, dups):
+    """Map duplicate-cue STT record_id -> exact e<N> on CLI wire without mutating stored artifacts."""
+    if not dups:
+        return {}
+    record_ids = set()
+    for row in result.get('records') or ():
+        if isinstance(row, dict) and row.get('family', 'stt') == 'stt' and isinstance(row.get('record_id'), str):
+            record_ids.add(row['record_id'])
+    cols = result.get('record_columns')
+    rows = result.get('record_rows')
+    defaults = result.get('record_defaults') or {}
+    if isinstance(cols, list) and isinstance(rows, list) and rows:
+        if 'record_id' in cols:
+            rid_idx = cols.index('record_id')
+            fam_idx = cols.index('family') if 'family' in cols else None
+            for row in rows:
+                if not isinstance(row, list) or rid_idx >= len(row):
+                    continue
+                fam = row[fam_idx] if fam_idx is not None and fam_idx < len(row) else defaults.get('family', 'stt')
+                if fam == 'stt' and isinstance(row[rid_idx], str):
+                    record_ids.add(row[rid_idx])
+        elif isinstance(defaults.get('record_id'), str):
+
+            fam_idx = cols.index('family') if 'family' in cols else None
+            for row in rows:
+                if not isinstance(row, list):
+                    continue
+                fam = row[fam_idx] if fam_idx is not None and fam_idx < len(row) else defaults.get('family', 'stt')
+                if fam == 'stt':
+                    record_ids.add(defaults['record_id'])
+                    break
+    return {rid: dups[rid] for rid in record_ids if rid in dups}
+
+def _is_full_prepared(prepared) -> bool:
+    return isinstance(prepared, dict) and (
+        prepared.get('schema_version') == SCHEMA
+        or ('spec_sha256' in prepared and 'identity' in prepared)
+    )
+
+def _resolve_wire_hints_seal(root, prepared):
+    """Resolve authoritative (has_seal_key, expected_sha, full_prepared) for wire-read-hints.json."""
+    if _is_full_prepared(prepared):
+        return 'wire_read_hints_sha256' in prepared, prepared.get('wire_read_hints_sha256'), prepared
+    if isinstance(prepared, dict) and 'wire_read_hints_sha256' in prepared:
+        return True, prepared['wire_read_hints_sha256'], prepared
+    if root is not None:
+        resolved = native_path(root).resolve()
+        cached = _VERIFIED_WIRE_HINTS_SEAL.get(str(resolved))
+        if cached is not None:
+            cached_rev, has_key, expected_sha, cached_stat = cached
+            if (cached_stat == _prepared_stat(resolved)
+                    and (not isinstance(prepared, dict) or 'prepared_revision' not in prepared or cached_rev == prepared['prepared_revision'])):
+                return has_key, expected_sha, prepared
+        prepared_file = root / 'prepared.json'
+        if os.path.lexists(prepared_file):
+            _, full_prepared, _ = _load(root)
+            return 'wire_read_hints_sha256' in full_prepared, full_prepared.get('wire_read_hints_sha256'), full_prepared
+        if isinstance(prepared, dict) and 'prepared_revision' in prepared:
+            return False, None, prepared
+    return None, None, prepared
+
+def _load_wire_read_hints(root, *, prepared=None):
+    """Load and authenticate compact wire-read-hints.json against prepared.json's seal."""
+    if root is None:
+        return None
+    has_seal_key, expected_sha, verified_prepared = _resolve_wire_hints_seal(root, prepared)
+    hints_path = root / 'wire-read-hints.json'
+    if hints_path.is_symlink():
+        raise ValueError('current_conversation_wire_hints_changed')
+    if has_seal_key is True and (not isinstance(expected_sha, str) or not re.fullmatch(r'[0-9a-f]{64}', expected_sha)):
+        raise ValueError('current_conversation_wire_hints_changed')
+    if not os.path.lexists(hints_path):
+        if has_seal_key and expected_sha:
+            raise ValueError('current_conversation_wire_hints_changed')
+        return None
+    if not hints_path.is_file():
+        raise ValueError('current_conversation_wire_hints_changed')
+    if has_seal_key is not True:
+        raise ValueError('current_conversation_wire_hints_changed')
+    try:
+        raw = hints_path.read_bytes()
+    except OSError as exc:
+        raise ValueError('current_conversation_wire_hints_changed') from exc
+    if expected_sha is not None and hashlib.sha256(raw).hexdigest() != expected_sha:
+        raise ValueError('current_conversation_wire_hints_changed')
+    try:
+        data = json.loads(raw.decode('utf-8-sig'))
+    except ValueError as exc:
+        raise ValueError('current_conversation_wire_hints_changed') from exc
+    if not isinstance(data, dict) or data.get('schema_version') != 'chzz.wire_read_hints.v1':
+        raise ValueError('current_conversation_wire_hints_changed')
+    if (isinstance(verified_prepared, dict) and 'prepared_revision' in data
+            and data['prepared_revision'] != verified_prepared.get('prepared_revision')):
+        raise ValueError('current_conversation_wire_hints_changed')
+    return data
+
+def cli_result_json(result, *, job_root=None, include_read_summary=False, _prepared=None):
     """Share the exact bounded read wire with the standalone Loki CLI."""
     if isinstance(result, dict):
         if result.get('schema_version') == 'ew.read_result.v1' and result.get('read_page_policy') == 'balanced_compact_v1':
             from .evidence_world.owner_payload import compact_read
             result = compact_read(result)
         if result.get('schema_version') in {'ew.owner_read.v1', 'ew.read_result.v1'}:
-            if include_read_summary and job_root is not None:
-                prepared_file = native_path(job_root) / 'prepared.json'
-                if prepared_file.is_file():
-                    root, prepared, _ = _load(job_root)
-                    result = {**result, 'session_read_summary': _session_read_summary(root, prepared)}
+            if _prepared is not None or job_root is not None:
+                root = native_path(job_root).resolve() if job_root is not None else None
+                _, _, prepared = _resolve_wire_hints_seal(root, _prepared)
+                hints = _load_wire_read_hints(root, prepared=prepared)
+                if (include_read_summary or hints is None) and root is not None and not _is_full_prepared(prepared):
+                    if os.path.lexists(root / 'prepared.json'):
+                        root, prepared, _ = _load(root)
+                        hints = _load_wire_read_hints(root, prepared=prepared)
+                additions = {}
+                if include_read_summary and root is not None and prepared is not None:
+                    additions['session_read_summary'] = _session_read_summary(root, prepared)
+                if hints is not None:
+                    dups = hints.get('duplicate_stt_record_refs') or {}
+                    anon_turns = hints.get('anonymous_voice_turns')
+                elif prepared is not None:
+                    dups = (prepared['duplicate_stt_record_refs']
+                            if 'duplicate_stt_record_refs' in prepared
+                            else _duplicate_stt_record_refs((prepared.get('source') or {}).get('records') or ()))
+                    anon_turns = None
+                else:
+                    dups, anon_turns = {}, None
+                stt_refs = _stt_citation_refs_for_wire(result, dups=dups)
+                if stt_refs:
+                    additions['stt_citation_refs'] = stt_refs
+                result, voice_slice = _attach_anonymous_voice_hints(result, anon_turns)
+                if voice_slice is not None:
+                    additions['anonymous_voice_turns'] = voice_slice
+                if additions:
+                    result = {**result, **additions}
             return canonical_json(result)
     return json.dumps(result, ensure_ascii=False, indent=2) + '\n'

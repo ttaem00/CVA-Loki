@@ -296,7 +296,9 @@ def _probe_duration(path: Path, ffprobe: str) -> float:
     try:
         completed = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)
         duration = float((completed.stdout or "").strip())
-    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+    except subprocess.TimeoutExpired as exc:
+        raise MediaToolError("media_timeout", "the downloaded media duration probe timed out") from exc
+    except (OSError, ValueError) as exc:
         raise MediaToolError("media_probe_failed", "the downloaded media duration could not be verified") from exc
     if completed.returncode != 0 or duration <= 0:
         raise MediaToolError("media_probe_failed", "the downloaded media duration could not be verified")

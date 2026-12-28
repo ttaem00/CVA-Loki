@@ -575,10 +575,12 @@ def _prepare_author_highlight_images(highlights, media, *, prepare_selected=True
     from .editorial_media_request import fill_highlight_images
     from .highlight_story_window import _editorial_highlight_id
 
-    options = {"selected_image_indexes": selected} if selected else {}
-    if allow_missing_images:
-        options["allow_missing_images"] = True
-    prepared = fill_highlight_images(highlights, media, **options)
+    prepared = fill_highlight_images(
+        highlights,
+        media,
+        selected_image_indexes=selected,
+        allow_missing_images=allow_missing_images,
+    )
     for row in prepared:
         row["highlight_id"] = _editorial_highlight_id(row)
     return prepared

@@ -794,17 +794,22 @@ def _project_editorial_review_markdown(packet: dict, *, video_no: str) -> str:
             stories_by_ref[str(points_by_id[point_ref].get("story_ref") or "")]
             for point_ref in point_refs
         ]
+        linked_whys = [
+            str(story.get("why_notable") or "").strip()
+            for story in point_stories
+            if str(story.get("why_notable") or "").strip()
+        ]
         why_notable = (str(highlight.get("selection_reason") or "").strip()
-                       if "selection_reason" in highlight else " / ".join(dict.fromkeys(
-                           str(story.get("why_notable") or "").strip()
-                           for story in point_stories
-                           if str(story.get("why_notable") or "").strip()
-                       )) or "-")
-        rows.extend([
-            f"### {highlight.get('title') or '편집 Highlight'}",
-            str(highlight.get("story_summary") or "").strip(),
-            f"- 왜 볼 가치가 있나: {why_notable}",
-        ])
+                       if "selection_reason" in highlight else " / ".join(dict.fromkeys(linked_whys)) or "-")
+        story_summary = str(highlight.get("story_summary") or "").strip()
+        rows.append(f"### {highlight.get('title') or '편집 Highlight'}")
+        emitted_texts: set[str] = {why_notable} if why_notable not in ("", "-") else set()
+        summary_guard = emitted_texts | set(linked_whys)
+        emitted_summary = bool(story_summary and story_summary not in summary_guard)
+        if emitted_summary:
+            rows.append(story_summary)
+            emitted_texts.add(story_summary)
+        rows.append(f"- 왜 볼 가치가 있나: {why_notable}")
         if len(spans) == 1:
             rows.append(
                 f"- [연속 구간 {sec_to_hms(start)}–{sec_to_hms(end)} 보기]"
@@ -820,40 +825,47 @@ def _project_editorial_review_markdown(packet: dict, *, video_no: str) -> str:
                     if excluded_duration > 0 else ""
                 ),
             ])
-        rows.append(
-            "- 편집 구간: "
-            + "; ".join(
+        inline_reasons: list[str] = []
+        span_parts: list[str] = []
+        for span in spans:
+            span_reason = str(span.get("reason") or "").strip()
+            show_reason = bool(span_reason and span_reason not in emitted_texts)
+            if show_reason:
+                inline_reasons.append(span_reason)
+                emitted_texts.add(span_reason)
+            span_parts.append(
                 f"{sec_to_hms(int(float(span['start_sec'])))}–{sec_to_hms(int(float(span['end_sec'])))}"
-                + (f" ({span.get('reason')})" if span.get("reason") else "")
+                + (f" ({span_reason})" if show_reason else "")
                 + (
                     f" [앞 공백 제외: {span['exclusion_before'].get('reason')}]"
                     if isinstance(span.get("exclusion_before"), dict)
                     and str(span["exclusion_before"].get("reason") or "").strip()
                     else ""
                 )
-                for span in spans
             )
-        )
+        rows.append("- 편집 구간: " + "; ".join(span_parts))
         referenced_points.update(point_refs)
         point_rows = []
         for point_ref in point_refs:
             point = points_by_id.get(point_ref)
             story = stories_by_ref[str(point.get("story_ref") or "")]
-            point_rows.append(
+            point_why = str(story.get("why_notable") or "").strip()
+            row = (
                 f"  - [{point.get('timestamp')} {point.get('title') or ''}]"
-                f"({_chzzk_video_url_at(video_no, point['timestamp'])})\n"
-                f"    - 근거: {story.get('why_notable') or '-'}"
+                f"({_chzzk_video_url_at(video_no, point['timestamp'])})"
             )
+            if point_why and point_why not in emitted_texts:
+                row += f"\n    - 근거: {point_why}"
+                emitted_texts.add(point_why)
+            elif not point_why and not emitted_texts:
+                row += "\n    - 근거: -"
+            point_rows.append(row)
         if point_rows:
             rows.append("- 이 시각부터 보기:")
             rows.extend(point_rows)
-        rows.append("- Highlight 근거:")
-        rows.append(
-            "  - " + (str(highlight.get("story_summary") or "").strip() or "승인된 Point 근거를 묶은 편집 구간")
-        )
-        for span in spans:
-            if str(span.get("reason") or "").strip():
-                rows.append(f"  - {span.get('reason')}")
+        if not point_rows and not emitted_summary and why_notable in ("", "-") and not inline_reasons:
+            rows.append("- Highlight 근거:")
+            rows.append("  - 승인된 Point 근거를 묶은 편집 구간")
         rows.append("")
 
     standalone = [

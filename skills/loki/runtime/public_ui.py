@@ -79,7 +79,9 @@ TEMPLATE_ASSETS = (
 PAGES = {"/": "home", "/reports": "home", "/report-workspace": "report_workspace", "/report": "report"}
 STATIC = {"/static/admin/" + name.removeprefix("scripts/admin/static/"): name
           for name in UI_ASSETS if name.startswith("scripts/admin/static/")}
-STATIC.update({"/static/shared-viewer/viewer.css": "pipeline/summary/viewer.css",
+STATIC.update({"/static/admin/fonts/pretendard-variable.woff2":
+                   "vendor/loki-page-template/v1/shared/loki/v1/assets/PretendardVariable.woff2",
+               "/static/shared-viewer/viewer.css": "pipeline/summary/viewer.css",
                "/static/shared-viewer/viewer.js": "pipeline/summary/viewer.js"})
 
 NAV = """<link rel="stylesheet" href="/static/admin/app_shell.css">
@@ -147,5 +149,5 @@ def response(runtime, path):
         return None
     suffix = Path(relative).suffix
     kind = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-            ".txt": "text/plain; charset=utf-8"}[suffix]
+            ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2"}[suffix]
     return _file(runtime, relative).read_bytes(), kind
