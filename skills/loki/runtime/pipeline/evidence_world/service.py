@@ -628,6 +628,7 @@ class EvidenceWorldService:
         return result
 
     def dispatch(self, envelope, *, per_query_ms=10000):
+        guidance = None
         try:
             if not isinstance(envelope, dict) or envelope.get("schema_version") != "ew.tool.v1":
                 raise EvidenceError("invalid_tool_envelope")
@@ -645,6 +646,10 @@ class EvidenceWorldService:
             if name == "search_evidence":
                 return self.search(question_id=question_id, per_query_ms=per_query_ms, **args)
             if name == "read_evidence":
+                if "page" in args:
+                    guidance = ("Remove only args.page from read_evidence. Keep the same question and other args. "
+                                "For later pages use continuation or set cursor to the returned next_cursor.")
+                    raise EvidenceError("invalid_tool_args")
                 return self.read(question_id=question_id, **args)
             if name == "browse_evidence":
                 return self.browse(question_id=question_id, **args)
@@ -662,4 +667,4 @@ class EvidenceWorldService:
             return dict(schema_version="ew.error.v1", status="error", source_id=self.source_id,
                         world_revision=self.world_revision, error_code=code, hits=[], records=[],
                         next_cursor=None, retry_only=code == "query_budget_exhausted",
-                        meaning_complete=False)
+                        meaning_complete=False, **({"guidance": guidance} if guidance else {}))

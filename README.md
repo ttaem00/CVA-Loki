@@ -79,7 +79,7 @@ YouTube·SOOP 로고도 공식 원본의 형태·색상·비율을 유지합니�
 
 ### 1. 배포 폴더를 준비하세요
 
-[CVA-Loki-3.0.9.6.zip 다운로드](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6/CVA-Loki-3.0.9.6.zip) ([SHA256SUMS](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6/SHA256SUMS.txt)) 후 압축을 풀고 그 폴더에서 시작하세요. 설치 전 [이용·배포 정책](#policy)을 확인하세요.
+[CVA-Loki-3.0.9.6.zip 다운로드](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r1/CVA-Loki-3.0.9.6.zip) ([SHA256SUMS](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r1/SHA256SUMS.txt)) 후 압축을 풀고 그 폴더에서 시작하세요. 설치 전 [이용·배포 정책](#policy)을 확인하세요.
 
 이 배포본의 배포·플러그인·스킬·요약 메커니즘은 **3.0.9.6**이며, 새 작업의 `latest`도 **Loki 3.0.9.6**를 선택합니다. 선택형 Nemotron 3 화자 전환 보조는 기본값이 꺼져 있습니다. 기존 작업은 원래 버전과 결과 이력을 유지합니다. 업그레이드는 새 배포본을 별도의 작업공간에 설치하세요.
 
@@ -202,6 +202,16 @@ python ../web-pack_files/verify_result.py ../web-reply.json ../web-pack_files/ev
 <workspace-python> <runtime>/loki.py --config <workspace>/loki.json import-draft --job-root <job-root> --expected-revision <revision> --draft ../web-reply.json --validate-only
 <workspace-python> <runtime>/loki.py --config <workspace>/loki.json import-draft --job-root <job-root> --expected-revision <revision> --draft ../web-reply.json
 ```
+
+**치지직에서 한 장면을 선명하게 확인하기**
+
+저해상도로 받은 방송에서도 필요한 시점을 초 단위로 지정해 원본 화면을 확인합니다. 예를 들어 1분 23.5초라면 다음 명령을 사용합니다.
+
+```text
+<workspace-python> <runtime>/source_acquire.py --workspace <workspace> --vod https://chzzk.naver.com/video/<video-number> --frame-sec 83.5
+```
+
+`image_path`의 JPEG와 `decoded_sec`, `dimensions`를 확인하세요. 공개 치지직 HLS에서 해당 시점 주변 조각만 받습니다. 원본 높이가 720픽셀보다 낮거나 시각을 검증할 수 없으면 실패합니다. 분석용으로 요청한 한 장은 로컬 캐시에 저장합니다. 전편과 자막, 보고서 이미지를 자동 교체하지 않습니다.
 
 > 참고: `import-draft`는 제출 전 누락된 인용 `e<N>` 근거를 로컬 `read_evidence`로 보완해 `full_read_sha256` 원문 열람 계약을 충족하며, 준비된 로컬 영상(`<=720p`)이 있으면 오프라인에서 하이라이트 이미지까지 연결합니다.
 
@@ -778,7 +788,11 @@ Whisper·Silero·F2 runtime 참조는 `.loki-speech.json`에 별도로 기록합
 <a id="release-version-policy"></a>
 ### 버전 정책
 
-현재 배포본은 **3.0.9.6**입니다. 제품·배포·플러그인·스킬·새 작업의 `latest`가 이 배포본의 버전을 씁니다. 공개 다운로드는 **v3.0.9.6**의 ZIP을 가리킵니다. 공개한 태그·ZIP(`v3.0.9.4`·`v3.0.9.3`·`v3.0.9.2`·`v3.0.9` 포함)과 과거 릴리스는 보존합니다. 기존 작업의 버전·원자료·응답·보고서는 새 버전을 설치해도 바뀌지 않습니다. 업그레이드는 새 배포본을 별도의 새 작업공간에 설치해 시작하세요.
+현재 배포본은 **3.0.9.6**입니다. 제품·배포·플러그인·스킬·새 작업의 `latest`가 이 배포본의 버전을 씁니다. 공개 다운로드는 **v3.0.9.6-r1**의 ZIP을 가리킵니다. 공개한 태그·ZIP(`v3.0.9.4`·`v3.0.9.3`·`v3.0.9.2`·`v3.0.9` 포함)과 과거 릴리스는 보존합니다. 기존 작업의 버전·원자료·응답·보고서는 새 버전을 설치해도 바뀌지 않습니다. 업그레이드는 새 배포본을 별도의 새 작업공간에 설치해 시작하세요.
+
+### 3.0.9.6 수정 빌드 1
+
+치지직 전체 다시보기에 분할 재생목록이 있으면 최대 8개 조각을 동시에 받습니다. 분할 목록을 사용할 수 없을 때는 제공되는 MP4를 사용합니다. 영상이 끝까지 준비된 뒤 로컬 음성 전사를 시작합니다.
 
 ### 3.0.9.6의 주요 변경
 

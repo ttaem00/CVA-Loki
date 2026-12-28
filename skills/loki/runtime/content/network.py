@@ -175,6 +175,6 @@ class NetworkManager:
     def get_video_dash_manifest(video_id, in_key):
         rows = NetworkManager.get_video_dash_media_manifest(video_id, in_key)["video"]
 
-        direct = [row for row in rows if not urlsplit(row[1]).path.lower().endswith(".m3u8")]
-        rows = direct or rows
+
+        rows = sorted(rows, key=lambda row: (row[0], urlsplit(row[1]).path.lower().endswith(".m3u8")))
         return rows, rows[-1][0] if rows else None, rows[-1][1] if rows else None

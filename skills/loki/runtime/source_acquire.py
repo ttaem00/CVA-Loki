@@ -63,7 +63,7 @@ def save(path, value):
 
 def verify_media(ffprobe, media, expected_duration):
     result = subprocess.run([str(ffprobe), "-v", "error", "-show_entries",
-        "format=duration,start_time:stream=codec_type,duration,start_time", "-of", "json", str(media)],
+        "format=format_name,duration,start_time:stream=codec_type,duration,start_time,width,height", "-of", "json", str(media)],
         capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
     if result.returncode:
         raise ValueError("loki_source_media_probe_failed")
@@ -81,7 +81,8 @@ def verify_media(ffprobe, media, expected_duration):
         if stream.get("codec_type") in {"audio", "video"} and value not in (None, "N/A"):
             if not math.isfinite(float(value)) or abs(float(value) - expected_duration) > tolerance:
                 raise ValueError("loki_source_stream_duration_mismatch")
-    return dict(duration_sec=duration, format_start_time=probe.get("format", {}).get("start_time"),
+    return dict(duration_sec=duration, format_name=probe["format"].get("format_name"),
+                format_start_time=probe.get("format", {}).get("start_time"),
                 streams=streams, time_basis="complete_vod_elapsed_seconds", source_start_sec=0)
 
 
@@ -298,10 +299,13 @@ def _move_stt_intermediates(root, source, attempt, media, *, variant=""):
 
 
 def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, glossary_path=None,
-        nemotron_turns_enabled=False):
+        nemotron_turns_enabled=False, frame_sec=None):
     from pipeline.source_platforms import resolve_source
     reference = resolve_source(vod)
     video, vod = reference.work_id, reference.url
+    if frame_sec is not None and (reference.platform != "chzzk" or type(frame_sec) not in (float, int)
+            or not 0 <= frame_sec < 86400 or mode is not None or glossary_path or nemotron_turns_enabled):
+        raise ValueError("loki_frame_single_chzzk_position_required")
     if mode is not None and mode not in EXECUTION_MODES:
         raise ValueError("loki_source_mode_invalid")
     if height not in HEIGHTS or type(max_download_seconds) is not int or not 60 <= max_download_seconds <= 21600:
@@ -320,20 +324,6 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
     phase, state = "preflight", None
     old_env = {name: os.environ.get(name) for name in ("LOKI_WORKSPACE", "LOKI_SOURCE_PREPARATION", "PATH")}
     try:
-        if checkpoint.exists():
-            candidate = json.loads(checkpoint.read_text(encoding="utf-8"))
-            if candidate.get("schema_version") != SCHEMA or candidate.get("vod") != vod.rstrip("/") or candidate.get("height") != height:
-                raise ValueError("loki_source_resume_identity_changed")
-            attempt = owned(root, candidate["attempt_directory"])
-            if attempt.parent != source or not re.fullmatch(r"source-[a-f0-9]{12}", attempt.name):
-                raise ValueError("loki_source_resume_attempt_changed")
-            state = candidate
-        else:
-            attempt = owned(root, source / ("source-" + uuid.uuid4().hex[:12]))
-            attempt.mkdir()
-            state = dict(schema_version=SCHEMA, vod=vod.rstrip("/"), video_no=video, height=height,
-                         attempt_directory=str(attempt), status="preparing")
-            save(checkpoint, state)
         tools_path = owned(root, root / ".loki-tools.json")
         if tools_path.stat().st_size > 64_000:
             raise ValueError("loki_source_tools_receipt_invalid")
@@ -349,6 +339,29 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
                 raise ValueError("loki_source_tool_changed")
         os.environ["LOKI_WORKSPACE"] = str(root)
         os.environ["PATH"] = os.pathsep.join([*(str(Path(row["path"]).parent) for row in online_tools.values()), os.environ.get("PATH", "")])
+        if frame_sec is not None:
+            try:
+                return _request_native_frame(root, video, checkpoint, frame_sec, binaries, limit)
+            except (ValueError, PermissionError) as exc:
+                if re.fullmatch(r"loki_[a-z0-9_]+", str(exc)):
+                    raise
+                raise ValueError("loki_frame_unavailable") from None
+            except Exception:
+                raise ValueError("loki_frame_unavailable") from None
+        if checkpoint.exists():
+            candidate = json.loads(checkpoint.read_text(encoding="utf-8"))
+            if candidate.get("schema_version") != SCHEMA or candidate.get("vod") != vod.rstrip("/") or candidate.get("height") != height:
+                raise ValueError("loki_source_resume_identity_changed")
+            attempt = owned(root, candidate["attempt_directory"])
+            if attempt.parent != source or not re.fullmatch(r"source-[a-f0-9]{12}", attempt.name):
+                raise ValueError("loki_source_resume_attempt_changed")
+            state = candidate
+        else:
+            attempt = owned(root, source / ("source-" + uuid.uuid4().hex[:12]))
+            attempt.mkdir()
+            state = dict(schema_version=SCHEMA, vod=vod.rstrip("/"), video_no=video, height=height,
+                         attempt_directory=str(attempt), status="preparing")
+            save(checkpoint, state)
         from content import network
         if not hasattr(network, "public_requests"):
             raise ValueError("loki_source_installed_public_adapter_required")
@@ -358,7 +371,9 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
             os.environ["LOKI_SOURCE_PREPARATION"] = str(root)
             if reference.platform == "chzzk":
                 with network.public_requests(limit, max_download_seconds) as check, download_processes(root, binaries):
-                    _, _, _, _, _, metadata = network.NetworkManager.get_video_info(video, {}, public_only=True)
+                    video_id, _, _, _, _, metadata = network.NetworkManager.get_video_info(video, {}, public_only=True)
+                    if video_id:
+                        state["video_id_sha256"] = hashlib.sha256(video_id.encode()).hexdigest()
                     duration = metadata["duration"]
                     if type(duration) not in (int, float) or not math.isfinite(duration) or not 0 < duration <= 86400:
                         raise ValueError("loki_source_duration_unavailable_or_exceeds_limit")
@@ -381,6 +396,8 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
                 if not media.is_relative_to(attempt) or media.stat().st_size > limit:
                     raise ValueError("loki_source_media_outside_attempt_or_limit")
                 clock = verify_media(binaries["ffprobe"]["path"], media, duration)
+                if reference.platform == "chzzk" and clock.get("format_name") == "mpegts":
+                    clock = _remux_transport_stream(binaries, media, duration, limit)
                 if not downloader._is_valid_media_file(str(media), expected_duration_sec=int(duration), duration_tolerance=.995):
                     raise ValueError("loki_source_media_audio_tail_invalid")
                 state.update(media=dict(path=str(media), sha256=digest(media), bytes=media.stat().st_size),
@@ -550,6 +567,106 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
         lock.unlink()
 
 
+def _frame_segments(downloader, rows, position, end):
+    from pipeline.live_vod_repair import hls_window
+    from requests import Session
+    high = [row for row in rows if row[0] >= 720]
+    selected = downloader._prefer_m3u8_representation(high, 720)
+    if selected is None:
+        raise ValueError("loki_frame_native_720_unavailable")
+    url, playlist = downloader._load_m3u8_media_snapshot(selected[1])
+    window, trim = hls_window(url, playlist, position, end - position)
+    segments = downloader._load_m3u8_segments_from_text(url, window)
+    if not 1 <= len(segments) <= 16 or not math.isfinite(trim) or trim < 0:
+        raise ValueError("loki_frame_window_unavailable")
+    with Session() as session:
+        data = b"".join(downloader._fetch_segment(session, part) for _, part in segments)
+    return data, trim, len(segments)
+
+
+def _native_jpeg(ffmpeg, data, trim, span):
+    """Use the server's mapped-VOD PTS selection on local fragments only. Never scale."""
+    from io import BytesIO
+    from PIL import Image
+
+    command = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "info",
+        "-threads", "1", "-filter_threads", "1", "-noautorotate", "-max_pixels", "8388608",
+        "-i", "pipe:0", "-map", "0:v:0", "-vf",
+        f"setpts=PTS-STARTPTS,select='gte(t,{trim:.9f})*lt(t,{trim + span:.9f})',showinfo",
+        "-frames:v", "1", "-vsync", "0", "-an", "-sn", "-dn", "-c:v", "mjpeg",
+        "-threads", "1", "-q:v", "2", "-f", "image2pipe", "pipe:1"]
+    result = subprocess.run(command, input=data, capture_output=True, timeout=15, check=False)
+    stamp = re.search(rb"\bn:\s*0\s+pts:\s*-?\d+\s+pts_time:([0-9.eE+-]+)", result.stderr)
+    if result.returncode or not stamp or not 0 < len(result.stdout) <= 4_000_000:
+        raise ValueError("loki_frame_decode_failed")
+    offset = float(stamp[1]) - trim
+    if not -1e-6 <= offset < span:
+        raise ValueError("loki_frame_timestamp_unbound")
+    with Image.open(BytesIO(result.stdout)) as image:
+        if image.format != "JPEG" or image.height < 720:
+            raise ValueError("loki_frame_native_720_unavailable")
+        image.load()
+        return result.stdout, list(image.size), max(0, offset)
+
+
+def _request_native_frame(root, video, checkpoint, position, tools, limit):
+    from content import network
+    from pipeline import downloader
+    if not hasattr(network, "public_requests"):
+        raise ValueError("loki_source_installed_public_adapter_required")
+    os.environ["LOKI_SOURCE_PREPARATION"] = str(root)
+    with network.public_requests(min(limit, 32_000_000), 60) as check, download_processes(root, tools):
+        manager = network.NetworkManager
+        video_id, key, _, _, _, metadata = manager.get_video_info(video, {}, public_only=True)
+        duration = metadata["duration"]
+        if not isinstance(video_id, str) or not video_id:
+            raise ValueError("loki_frame_native_720_unavailable")
+        if not 0 <= position < duration <= 86400:
+            raise ValueError("loki_frame_position_out_of_range")
+        revision = hashlib.sha256(video_id.encode()).hexdigest()
+        if checkpoint.exists():
+            prior = json.loads(checkpoint.read_text(encoding="utf-8"))
+            if (prior["video_no"] != video or prior.get("video_id_sha256", revision) != revision
+                    or any(prior["metadata"].get(k) != metadata.get(k) for k in ("duration", "channelId", "liveOpenDate"))):
+                raise ValueError("loki_frame_source_changed")
+        rows, _, _ = manager.get_video_dash_manifest(video_id, key)
+        end = min(position + .125, duration)
+        data, trim, count = _frame_segments(downloader, rows, position, end)
+        check()
+        pixels, size, offset = _native_jpeg(tools["ffmpeg"]["path"], data, trim, end - position)
+    folder = owned(root, root / ".cache" / "chzzk-frames" / video / uuid.uuid4().hex)
+    folder.mkdir(parents=True, exist_ok=False)
+    path = folder / "original.jpg"
+    with path.open("xb") as out:
+        out.write(pixels)
+    result = dict(status="ready", kind="chzzk_original_frame", video_no=video, video_id_sha256=revision,
+                  requested_sec=position, decoded_sec=position + offset, dimensions=size,
+                  image_path=str(path), image_sha256=digest(path), segment_count=count,
+                  segment_bytes=len(data), cookies_used=False, model_author_calls=0)
+    save(folder / "receipt.json", result)
+    return result
+
+
+def _remux_transport_stream(binaries, media, duration, limit):
+    """The parallel downloader joins TS segments even when its filename ends in .mp4."""
+    temporary = media.with_name("remux-" + uuid.uuid4().hex + ".mp4")
+    if temporary.exists() or temporary.is_symlink():
+        raise FileExistsError("loki_source_remux_path_collision")
+    try:
+        result = subprocess.run([binaries["ffmpeg"]["path"], "-v", "error", "-nostdin", "-n",
+            "-i", str(media), "-map", "0:v:0", "-map", "0:a:0", "-c", "copy",
+            "-fs", str(limit), str(temporary)], capture_output=True, timeout=1800, check=False)
+        if result.returncode or not temporary.is_file() or not 0 < temporary.stat().st_size < limit:
+            raise ValueError("loki_source_remux_failed_or_exceeds_limit")
+        clock = verify_media(binaries["ffprobe"]["path"], temporary, duration)
+        if "mp4" not in (clock.get("format_name") or "").split(","):
+            raise ValueError("loki_source_remux_container_mismatch")
+        os.replace(temporary, media)
+        return clock
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def main(argv=None):
     os.environ["PYTHONIOENCODING"] = "utf-8"
     for stream in (sys.stdout, sys.stderr):
@@ -558,6 +675,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", required=True)
     parser.add_argument("--vod", required=True)
+    parser.add_argument("--frame-sec", type=float, help="Fetch a single native 720p+ public CHZZK frame at VOD seconds")
     parser.add_argument("--height", type=int, choices=HEIGHTS, default=480)
     parser.add_argument("--max-download-seconds", type=int, default=21600)
     parser.add_argument("--mode", choices=EXECUTION_MODES, default=None)
@@ -566,7 +684,7 @@ def main(argv=None):
                         help="Enable the optional local Nemotron 3 speaker-turn assist for this attempt")
     args = parser.parse_args(argv)
     try:
-        result = run(args.workspace, args.vod, height=args.height,
+        result = run(args.workspace, args.vod, height=args.height, frame_sec=args.frame_sec,
                      max_download_seconds=args.max_download_seconds,
                      mode=args.mode, glossary_path=args.glossary, nemotron_turns_enabled=args.nemotron_turns)
     except (OSError, ValueError, RuntimeError, KeyError, PermissionError, subprocess.SubprocessError) as error:

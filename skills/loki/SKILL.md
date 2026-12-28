@@ -60,6 +60,7 @@ Node/npm·FFmpeg·장치별 PyTorch·EmbeddingGemma 2·Whisper·Silero·익명 F
 치지직 VOD 번호, 종료된 YouTube Live 다시보기·SOOP VOD의 단일 URL, 또는 같은 방송의 SRT·확인된 식별/시각 정보와 선택적 로컬
 영상으로 시작한다. 공개 자료 취득은 별도의 온라인 준비 단계이며 로컬 STT와 작성 도구는
 오프라인을 유지한다. 쿠키·로그인 프로필을 수집하지 않는다. 원자료 준비 결과는 작성 완료가 아니다.
+요청 높이와 파일명은 실제 해상도를 보장하지 않는다. 실제 영상 크기는 준비 결과의 `clock.streams`에서 video의 width와 height로 확인한다.
 온라인 준비는 `source_acquire.py --workspace <workspace> --vod <단일-다시보기-URL>`을 사용한다.
 준비 결과의 플랫폼·원본 ID·재생 시계를 유지하며, 채팅의 미제공·일부 수집을 빈 채팅으로 단정하지 않는다.
 
@@ -79,6 +80,7 @@ Node/npm·FFmpeg·장치별 PyTorch·EmbeddingGemma 2·Whisper·Silero·익명 F
    `read`로 인용할 완전한 STT cue와 필요한 앞뒤 맥락을 읽고,
    원문 조각·페이지가 남으면 cursor를 따라 이어 읽는다. 검색·요약·피크·메모는 탐색 단서다.
 3. 필요한 시각 근거는 `read_frames`/`read_frame_page`가 반환한 실제 로컬 이미지를 연다.
+   치지직에서 작은 글씨·킬로그·표정 등이 흐리면 설치한 Python으로 `source_acquire.py --workspace <workspace> --vod <같은-치지직-URL> --frame-sec <초>`를 실행하고 `image_path`의 원본 JPEG를 직접 확인한다. 이 온라인 명령은 해당 시점 주변 조각만 받아 720p 이상을 확인하며 전편 재다운로드나 STT를 실행하지 않는다. `decoded_sec`와 `dimensions`를 확인하고 실패하면 저해상도 화면에서 판독하지 못한 부분을 추정하지 않는다. 이 이미지는 분석용이며 제출할 `frame_ref`는 기존 오프라인 읽기에서 얻는다.
    경로·임베딩·이미지 모음의 위치 정보만으로 봤다고 기록하지 않는다. 선택한 프레임은
    작업의 `image` 계약에 맞는 `{frame_ref, alt, caption}`으로 연결한다.
 4. 유용한 출처 연결 메모와 반대 근거를 대조하고, 원문의 순서와 독립적으로 완결된 장면을
