@@ -1507,8 +1507,8 @@
     },
     {
       "path": "skills/loki/runtime/public_ui.py",
-      "sha256": "cbd5692d0edfae28e940284e053efef8a10cf7deee00e7af5cdf45a539c17cd9",
-      "bytes": 7862
+      "sha256": "a9b184b818c59f8d67366a3adabd2bdf20081eb0aa57b68a18096d3f92ecd8a6",
+      "bytes": 8048
     },
     {
       "path": "skills/loki/runtime/publish/__init__.py",
@@ -1772,7 +1772,7 @@
     },
     {
       "path": "skills/loki/runtime/source-manifest.json",
-      "sha256": "05b603efb2888287479b8a0e601a3973c798f5577332d450bbd493802ba0aa84",
+      "sha256": "aeffc0d1ad6d2a1beeedc87835ebcde124e9027a9f1be5a7638ed5828ade4b60",
       "bytes": 346796
     },
     {
