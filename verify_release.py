@@ -61,7 +61,7 @@ def _version_contract(root, manifest, plugin):
                 raise ValueError("release_version_contract_changed")
     tag = f"v{version}"
     if manifest.get("rebuild") is not None:
-        if manifest["rebuild"].get("tag") != f"{tag}-r1" or manifest["rebuild"].get("version") != version:
+        if manifest["rebuild"].get("tag") != f"{tag}-r2" or manifest["rebuild"].get("version") != version:
             raise ValueError("release_rebuild_identity_mismatch")
         tag = manifest["rebuild"]["tag"]
     declarations = {

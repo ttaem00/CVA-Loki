@@ -12,8 +12,6 @@ import time
 
 import re
 
-import zlib
-
 import numpy as np
 
 import wave
@@ -30,15 +28,10 @@ SEGMENT_SECONDS = 3600
 
 SAMPLE_RATE = 16000
 
-WHISPER_MAX_CHUNK_SEC = 15
-
-WHISPER_BATCH_CANDIDATES = (1, 2, 4)
-
-WHISPER_BATCH_BYTES_PER_ITEM = 512 * 1024 * 1024
-
-WHISPER_BATCH_MIN_RESERVE_BYTES = 2 * 1024 * 1024 * 1024
-
-DEFAULT_WHISPER_INITIAL_PROMPT = "안녕하세요, 환영합니다. 오늘도 재밌게 해봅시다! 자, 그러면 시작할게요."
+from loki_whisper import (
+    _append_existing_whisper_word_alignment,
+    get_speech_segments, merge_vad_into_chunks, transcribe_audio, WHISPER_MAX_CHUNK_SEC,
+)
 
 class _CombinedCancelEvent:
     """Read-only cancellation view; never mutates the manager's stop event."""
@@ -94,70 +87,10 @@ def aggregate_reference_assist_status(parts, expected_parts, *, turn_detection_s
         return ('unchanged', 'no_confirmed_reference_transition', counts)
     return ('fallback', 'unexpected_reference_assist_part_status', counts)
 
-MAX_CHARS_PER_LINE = 42
-
-MAX_LINES = 2
-
-MIN_SUBTITLE_SEC = 0.5
-
-MAX_SUBTITLE_SEC = 7.0
-
-MIN_GAP_SEC = 0.1
-
-COMPRESSION_RATIO_THRESHOLD = 2.0
-
 PART_SUFFIX_PATTERN = re.compile('\\s*-\\s*Part\\s+\\d+\\s+\\(\\d{2}-\\d{2}-\\d{2}\\s+to\\s+\\d{2}-\\d{2}-\\d{2}\\)')
-
-SPLIT_PATTERNS = [re.compile('[.!?。~]\\s*'), re.compile('[,、]\\s*'), re.compile('\\s+')]
 
 def resolve_vad_prescan_workers(n_parts, configured_workers=None):
     return 1
-
-def resolve_whisper_batch_size(device, torch_module, environ=None):
-    """Whisper batch를 명시적 override 또는 현재 여유 VRAM으로 결정한다.
-
-    반환값은 ``(batch_size, reason)``. GPU 제품명은 판단에 사용하지 않는다.
-    ``WHISPER_BATCH_SIZE``가 있으면 기존 운영 계약대로 그 값을 우선한다.
-    """
-    env = os.environ if environ is None else environ
-    override = env.get('WHISPER_BATCH_SIZE')
-    if override is not None:
-        try:
-            requested = max(1, int(override))
-        except (TypeError, ValueError):
-            requested = 4
-            return (requested, f'override_invalid={override!r}; fallback={requested}')
-        return (requested, f'override={requested}')
-    if device != 'cuda':
-        return (1, 'cpu_safe_default')
-    try:
-        free_bytes, total_bytes = torch_module.cuda.mem_get_info()
-    except Exception as exc:
-        return (4, f'cuda_memory_unavailable={type(exc).__name__}; fallback=4')
-    reserve_bytes = max(WHISPER_BATCH_MIN_RESERVE_BYTES, int(total_bytes * 0.15))
-    usable_bytes = max(0, int(free_bytes) - reserve_bytes)
-    capacity = max(1, usable_bytes // WHISPER_BATCH_BYTES_PER_ITEM)
-    selected = max((candidate for candidate in WHISPER_BATCH_CANDIDATES if candidate <= capacity))
-    reason = f'adaptive free={free_bytes / 1024 ** 3:.1f}GiB total={total_bytes / 1024 ** 3:.1f}GiB reserve={reserve_bytes / 1024 ** 3:.1f}GiB'
-    return (selected, reason)
-
-def next_lower_whisper_batch_size(current):
-    """OOM 후 같은 청크를 재시도할 절반 이하의 안전 후보를 반환한다."""
-    if current <= 1:
-        return 1
-    ceiling = max(1, current // 2)
-    return max((candidate for candidate in WHISPER_BATCH_CANDIDATES if candidate <= ceiling))
-
-def is_cuda_oom(exc, torch_module):
-    """PyTorch 버전 차이를 흡수한 CUDA OOM 판정."""
-    oom_types = []
-    for owner in (torch_module, getattr(torch_module, 'cuda', None)):
-        oom_type = getattr(owner, 'OutOfMemoryError', None)
-        if isinstance(oom_type, type):
-            oom_types.append(oom_type)
-    if oom_types and isinstance(exc, tuple(oom_types)):
-        return True
-    return isinstance(exc, RuntimeError) and 'out of memory' in str(exc).lower()
 
 def _probe_mp4_duration(path):
     """B40: ffprobe 로 mp4 duration(초) 조회. 실패 시 None.
@@ -712,358 +645,96 @@ def load_audio(audio_path):
         raise ValueError(f'오디오 파일이 비어 있습니다: {audio_path}')
     return audio
 
-def compression_ratio(text):
-    """텍스트의 zlib 압축률. 높을수록 반복적(환각 가능성)."""
-    text_bytes = text.encode('utf-8')
-    return len(text_bytes) / len(zlib.compress(text_bytes))
+def _uncovered_speech(entries, speech_segments, sample_count, offset):
+    """One retry only, confined to voiced audio outside accepted subtitle spans."""
+    covered = sorted((max(0, round((row['start'] - offset) * SAMPLE_RATE)),
+                      min(sample_count, round((row['end'] - offset) * SAMPLE_RATE)))
+                     for row in entries)
+    cursor = 0
+    index = 0
+    for start, end in covered + [(sample_count, sample_count)]:
+        if start - cursor >= 3 * SAMPLE_RATE:
+            while index < len(speech_segments) and speech_segments[index][1] <= cursor:
+                index += 1
+            j = index
+            while j < len(speech_segments) and speech_segments[j][0] < start:
+                left = max(cursor, speech_segments[j][0])
+                right = min(start, speech_segments[j][1])
+                length = right - left
 
-def is_hallucination(text):
-    """환각 여부를 종합 판단한다."""
-    text = text.strip()
-    if not text:
-        return True
-    if len(text) > 10 and compression_ratio(text) > COMPRESSION_RATIO_THRESHOLD:
-        return True
-    words = text.split()
-    if len(words) >= 6:
-        for n in range(2, min(6, len(words) // 2 + 1)):
-            ngrams = [' '.join(words[i:i + n]) for i in range(len(words) - n + 1)]
-            counts = Counter(ngrams)
-            if counts.most_common(1)[0][1] >= 3:
-                return True
-    if len(set(words)) == 1 and len(words) >= 3:
-        return True
-    return False
+                if length >= 3 * SAMPLE_RATE:
+                    count = math.ceil(length / (8 * SAMPLE_RATE))
+                    for i in range(count):
+                        yield (left + length * i // count, left + length * (i+1) // count)
+                j += 1
+        cursor = max(cursor, end)
 
-def get_speech_segments(audio, vad_model, vad_utils):
-    """Silero VAD로 음성 구간만 추출한다. [(start_sample, end_sample), ...]"""
-    import torch
-    get_speech_timestamps = vad_utils[0]
-    audio_tensor = torch.from_numpy(audio).float()
-    speech_timestamps = get_speech_timestamps(audio_tensor, vad_model, sampling_rate=SAMPLE_RATE, threshold=0.5, min_speech_duration_ms=250, min_silence_duration_ms=500, speech_pad_ms=300)
-    segments = []
-    for ts in speech_timestamps:
-        segments.append((ts['start'], ts['end']))
-    return segments
-
-def merge_vad_into_chunks(speech_segments, total_samples, max_chunk_sec=WHISPER_MAX_CHUNK_SEC):
-    """VAD 결과를 설정된 최대 길이 이하의 chunk로 묶는다."""
-    max_samples = max_chunk_sec * SAMPLE_RATE
-    if max_samples <= 0:
-        raise ValueError('max_chunk_sec must be greater than zero')
-    chunks = []
-    current_start = None
-    current_end = None
-    for raw_start, raw_end in speech_segments:
-        seg_start = max(0, min(int(raw_start), total_samples))
-        seg_end = max(seg_start, min(int(raw_end), total_samples))
-        cursor = seg_start
-        while cursor < seg_end:
-            if current_start is None:
-                current_start = cursor
-                current_end = cursor
-            chunk_limit = current_start + max_samples
-            if cursor >= chunk_limit:
-                if current_end > current_start:
-                    chunks.append((current_start, current_end))
-                current_start = cursor
-                current_end = cursor
-                chunk_limit = current_start + max_samples
-            current_end = max(current_end, min(seg_end, chunk_limit))
-            cursor = current_end
-            if current_end >= chunk_limit:
-                chunks.append((current_start, current_end))
-                current_start = None
-                current_end = None
-    if current_start is not None:
-        chunks.append((current_start, current_end))
-    return chunks
-
-def parse_whisper_tokens(decoded_text, audio_duration_sec=30.0):
-    """Whisper 출력에서 timestamp 토큰을 파싱한다.
-    반환: (segments, last_timestamp)"""
-    segments = []
-    last_ts = 0.0
-    audio_duration_sec = max(0.0, float(audio_duration_sec))
-    pattern = '<\\|(\\d+\\.\\d+)\\|>(.*?)<\\|(\\d+\\.\\d+)\\|>'
-    matches = re.findall(pattern, decoded_text)
-    for start_str, text, end_str in matches:
-        text = text.strip()
-        if not text:
-            continue
-        start = min(float(start_str), audio_duration_sec)
-        end = min(float(end_str), audio_duration_sec)
-        if end <= start:
-            continue
-        segments.append({'start': start, 'end': end, 'text': text})
-        last_ts = max(last_ts, end)
-    if not segments:
-        clean = re.sub('<\\|.*?\\|>', '', decoded_text).strip()
-        if clean:
-            segments.append({'start': 0, 'end': audio_duration_sec, 'text': clean})
-            last_ts = audio_duration_sec
-    all_ts = re.findall('<\\|(\\d+\\.\\d+)\\|>', decoded_text)
-    if all_ts:
-        last_ts = max(last_ts, min(audio_duration_sec, max((float(t) for t in all_ts))))
-    return (segments, last_ts)
-
-def split_long_text(text, start, end):
-    """긴 텍스트를 표시 길이와 지속시간 상한에 맞춰 균등 분할한다."""
-    duration = end - start
-    max_chars = MAX_CHARS_PER_LINE * MAX_LINES
-    if duration <= MAX_SUBTITLE_SEC and len(text) <= max_chars:
-        return [{'start': start, 'end': end, 'text': text}]
-    duration_parts = max(1, math.ceil(duration / MAX_SUBTITLE_SEC))
-    text_parts = max(1, math.ceil(len(text) / max_chars))
-    part_count = min(len(text), max(duration_parts, text_parts))
-    if part_count <= 1:
-        return [{'start': start, 'end': min(end, start + MAX_SUBTITLE_SEC), 'text': text}]
-    boundaries = [0]
-    search_start = 0
-    for index in range(1, part_count):
-        remaining_parts = part_count - index
-        minimum = max(search_start + 1, len(text) - remaining_parts * max_chars)
-        maximum = min(search_start + max_chars, len(text) - remaining_parts)
-        target = min(maximum, max(minimum, round(len(text) * index / part_count)))
-        best_pos = -1
-        for pattern in SPLIT_PATTERNS:
-            for match in pattern.finditer(text, minimum, maximum + 1):
-                pos = match.end()
-                if pos <= search_start or pos >= len(text):
-                    continue
-                if best_pos == -1 or abs(pos - target) < abs(best_pos - target):
-                    best_pos = pos
-            if best_pos != -1:
+def _gap_batches(windows):
+    """Keep independent spans beyond the live decoder's VAD merge horizon."""
+    batches = []
+    for left, right in windows:
+        for batch in batches:
+            if left - batch[-1][0] >= WHISPER_MAX_CHUNK_SEC * SAMPLE_RATE:
+                batch.append((left, right))
                 break
-        if best_pos == -1:
-            best_pos = min(maximum, max(minimum, target))
-        boundaries.append(best_pos)
-        search_start = best_pos
-    boundaries.append(len(text))
-    part_duration = duration / part_count
-    parts = []
-    for index, (left, right) in enumerate(zip(boundaries, boundaries[1:])):
-        part_text = text[left:right].strip()
-        if not part_text:
-            continue
-        part_start = start + part_duration * index
-        part_end = min(end, part_start + MAX_SUBTITLE_SEC)
-        parts.append({'start': part_start, 'end': part_end, 'text': part_text})
-    return parts
+        else:
+            batches.append([(left, right)])
+    return batches
+
+def _speech_key(text):
+    return ''.join(ch for ch in text.casefold() if ch.isalnum())
+
+def _sparse_halves(row, speech_segments, sample_count, offset):
+    """Check for a short phrase stretched across a long, continuously voiced cue."""
+    duration = row['end'] - row['start']
+    if duration < 12 or not 4 <= len(_speech_key(row['text'])) <= duration:
+        return ()
+    left = max(0, round((row['start'] - offset) * SAMPLE_RATE))
+    right = min(sample_count, round((row['end'] - offset) * SAMPLE_RATE))
+    middle = (left + right) // 2
+    halves = ((left, middle), (middle, right))
+    for start, end in halves:
+        voiced = sum(max(0, min(b, end) - max(a, start)) for a, b in speech_segments)
+        if voiced < 3 * SAMPLE_RATE:
+            return ()
+    return halves
+
+def _keeps_and_extends(row, trial):
+    """Reject dropped originals, repetitions and out-of-bounds replacements."""
+    if len(trial) < 2:
+        return False
+    keys = [_speech_key(item['text']) for item in trial]
+    if not all(keys) or len(set(keys)) != len(keys):
+        return False
+    cursor = row['start']
+    for item in trial:
+        if item['start'] < cursor - 1e-6 or item['end'] <= item['start'] or item['end'] > row['end'] + 1e-6:
+            return False
+        cursor = item['end']
+    original = _speech_key(row['text'])
+    expanded = ''.join(keys)
+    return expanded.count(original) == 1 and len(expanded) >= len(original) + 8
 
 def postprocess_entries(entries, source_duration_sec=None):
-    """자막 엔트리를 시간순으로 정규화하고 표시 품질을 높인다."""
-    if not entries:
-        return entries
+    """Keep the decoder's utterance boundaries, including short interjections."""
     result = []
-    for entry in sorted(entries, key=lambda item: (item['start'], item['end'])):
-        text = re.sub('\\s+', ' ', entry['text'].replace('�', ' ')).strip()
-        if not text:
-            continue
-        start = max(0.0, float(entry['start']))
-        end = max(0.0, float(entry['end']))
+    for item in sorted(entries, key=lambda row: (row['start'], row['end'])):
+        start = max(0.0, float(item['start']))
+        end = float(item['end'])
         if source_duration_sec is not None:
-            source_duration_sec = max(0.0, float(source_duration_sec))
-            start = min(start, source_duration_sec)
             end = min(end, source_duration_sec)
-        duration = end - start
-        if duration < MIN_SUBTITLE_SEC:
+        text = ' '.join(item['text'].replace(chr(0xfffd), ' ').split())
+        if not text or end <= start:
             continue
-        parts = split_long_text(text, start, end)
-        result.extend(parts)
-    result.sort(key=lambda item: (item['start'], item['end']))
-    merged = []
-    for entry in result:
-        if merged and entry['start'] - merged[-1]['end'] < MIN_GAP_SEC:
-            prev = merged[-1]
-            combined = prev['text'] + ' ' + entry['text']
-            combined_dur = entry['end'] - prev['start']
-            if combined_dur <= MAX_SUBTITLE_SEC and len(combined) <= MAX_CHARS_PER_LINE * MAX_LINES:
-                prev['end'] = entry['end']
-                prev['text'] = combined
+        if result and start < result[-1]['end']:
+            previous = result[-1]
+            if start <= previous['start']:
+                previous['text'] += ' ' + text
+                previous['end'] = max(previous['end'], end)
                 continue
-        merged.append(dict(entry))
-    for i in range(1, len(merged)):
-        if merged[i]['start'] < merged[i - 1]['end']:
-            if merged[i]['start'] > merged[i - 1]['start']:
-                adjusted_end = merged[i]['start'] - 0.001
-                if adjusted_end > merged[i - 1]['start']:
-                    merged[i - 1]['end'] = adjusted_end
-    return [entry for entry in merged if entry['end'] > entry['start']]
-
-def _append_existing_whisper_word_alignment(model, processor, device, torch_dtype, audio, retained_batches, word_alignment_sink, time_offset=0, log_func=print, heartbeat_func=None):
-    """Align already-generated Whisper tokens without a second ASR decode.
-
-    The primary transcript remains authoritative. This optional pass only
-    exposes word times from decoder cross-attention so anonymous speaker turns
-    can split an existing cue. A failed batch leaves the baseline SRT intact.
-    """
-    import torch
-    from transformers.utils import ModelOutput
-    if not retained_batches:
-        return 0
-    if not hasattr(model, '_extract_token_timestamps'):
-        raise RuntimeError('Whisper token timestamp extraction is unavailable')
-    if not hasattr(processor.tokenizer, '_decode_asr'):
-        raise RuntimeError('Whisper word timestamp decoding is unavailable')
-    alignment_heads = getattr(model.generation_config, 'alignment_heads', None)
-    if alignment_heads is None:
-        raise RuntimeError('Whisper alignment heads are unavailable')
-    config = model.config
-    had_attention_setting = hasattr(config, '_attn_implementation')
-    original_attention_setting = getattr(config, '_attn_implementation', None)
-    aligned_words = 0
-    total_batches = len(retained_batches)
-    total_chunks = sum((len(batch['chunks']) for batch in retained_batches))
-    completed_chunks = 0
-    skipped_batches = 0
-    log_func(f'    [화자 전환 정렬] 시작: {total_batches}개 배치, {total_chunks}개 청크 (기존 Whisper 토큰으로 단어 시각 계산)')
-    try:
-        config._attn_implementation = 'eager'
-        for batch_number, retained in enumerate(retained_batches, start=1):
-            try:
-                chunk_audios = [audio[start:end] for start, end in retained['chunks']]
-                processed = processor(chunk_audios, sampling_rate=SAMPLE_RATE, return_tensors='pt', return_attention_mask=True)
-                input_features = processed.input_features.to(device, dtype=torch_dtype)
-                attention_mask = processed.attention_mask.to(device)
-                sequences = retained['sequences'].to(device)
-                with torch.no_grad():
-                    teacher = model(input_features=input_features, attention_mask=attention_mask, decoder_input_ids=sequences[:, :-1], output_attentions=True, use_cache=False, return_dict=True)
-                token_timestamps = model._extract_token_timestamps(ModelOutput(cross_attentions=(teacher.cross_attentions,), sequences=sequences), alignment_heads, time_precision=0.02, num_frames=attention_mask.sum(-1), num_input_ids=0)
-                decode_time_precision = processor.feature_extractor.chunk_length / model.config.max_source_positions
-                for index, (start_sample, _) in enumerate(retained['chunks']):
-                    _, optional = processor.tokenizer._decode_asr([{'tokens': sequences[index:index + 1], 'token_timestamps': token_timestamps[index:index + 1]}], return_timestamps='word', return_language=False, time_precision=decode_time_precision)
-                    absolute_chunk_start = start_sample / SAMPLE_RATE + time_offset
-                    for raw_word in optional.get('chunks', []):
-                        timestamp = raw_word.get('timestamp') or (None, None)
-                        if timestamp[0] is None or timestamp[1] is None:
-                            continue
-                        word_alignment_sink.append({'text': str(raw_word.get('text') or ''), 'start': absolute_chunk_start + float(timestamp[0]), 'end': absolute_chunk_start + float(timestamp[1])})
-                        aligned_words += 1
-                completed_chunks += len(retained['chunks'])
-                log_func(f'    [화자 전환 정렬] 진행: {batch_number}/{total_batches} 배치, {completed_chunks}/{total_chunks} 청크, {aligned_words}개 단어')
-                if heartbeat_func is not None:
-                    heartbeat_func()
-            except Exception as exc:
-                skipped_batches += 1
-                log_func(f"    [화자 전환 정렬] {batch_number}/{total_batches} 배치 건너뜀 ({len(retained['chunks'])}개 청크): {exc}")
-    finally:
-        if had_attention_setting:
-            config._attn_implementation = original_attention_setting
-        else:
-            try:
-                delattr(config, '_attn_implementation')
-            except AttributeError:
-                pass
-    log_func(f'    [화자 전환 정렬] 완료: {completed_chunks}/{total_chunks} 청크, {aligned_words}개 단어, 건너뛴 배치 {skipped_batches}개')
-    return aligned_words
-
-def transcribe_audio(model, processor, device, torch_dtype, vad_model, vad_utils, audio_path, time_offset=0, part_num=0, total_parts=0, log_func=print, progress_func=None, chunk_offset=0, total_chunks_global=0, precomputed_speech_segments=None, preloaded_audio=None, stop_event=None, initial_prompt_text: str | None=None, turn_candidate_times=None, word_alignment_sink=None, retain_word_alignment: bool=False, defer_word_alignment: bool=False, alignment_request_sink=None):
-    """
-    반환: (entries, total_chunks_in_this_part)
-    preloaded_audio: VAD prescan 시 이미 로드한 ndarray → 재로드 생략
-    stop_event: threading.Event — set() 시 루프 중단 후 부분 결과 반환
-    """
-    import torch
-    log_func(f'\n  [{part_num}/{total_parts}] 자막 생성 중: {audio_path}')
-    log_func(f'  시간 오프셋: {format_timestamp(time_offset)}')
-    t_start = time.time()
-    audio = preloaded_audio if preloaded_audio is not None else load_audio(audio_path)
-    total_samples = len(audio)
-    total_duration = total_samples / SAMPLE_RATE
-    if precomputed_speech_segments is not None:
-        speech_segments = precomputed_speech_segments
-        log_func('  VAD 결과 재사용 (사전 분석)')
-    else:
-        log_func(f'  VAD 분석 중... (총 {total_duration:.0f}초)')
-        speech_segments = get_speech_segments(audio, vad_model, vad_utils)
-    speech_duration = sum((e - s for s, e in speech_segments)) / SAMPLE_RATE
-    if total_duration > 0:
-        log_func(f'  음성 구간: {speech_duration:.0f}초 / {total_duration:.0f}초 ({speech_duration / total_duration * 100:.0f}%)')
-    else:
-        log_func(f'  음성 구간: {speech_duration:.0f}초')
-    if not speech_segments:
-        log_func('  음성 없음, 건너뜀')
-        return ([], 0)
-    chunks = merge_vad_into_chunks(speech_segments, total_samples)
-    total_chunks = len(chunks)
-    entries = []
-    count = 0
-    turn_candidate_times = sorted((float(value) for value in turn_candidate_times or []))
-    word_alignment_sink = word_alignment_sink if word_alignment_sink is not None else []
-    turn_alignment_requests = []
-    _prompt_text = initial_prompt_text or DEFAULT_WHISPER_INITIAL_PROMPT
-    prompt_ids = processor.get_prompt_ids(_prompt_text, return_tensors='pt').to(device)
-    batch_size, batch_reason = resolve_whisper_batch_size(device, torch)
-    log_func(f'  Whisper {device.upper()} 배치: {batch_size} ({batch_reason})')
-    bi = 0
-    while bi < len(chunks):
-        if stop_event is not None and stop_event.is_set():
-            log_func('  [취소] 처리 중단됨')
-            break
-        batch = chunks[bi:bi + batch_size]
-        chunk_audios = [audio[s:e] for s, e in batch]
-        chunk_start_secs = [s / SAMPLE_RATE for s, _ in batch]
-        input_features = None
-        predicted_ids = None
-        try:
-            inputs = processor(chunk_audios, sampling_rate=SAMPLE_RATE, return_tensors='pt')
-            input_features = inputs.input_features.to(device, dtype=torch_dtype)
-            with torch.no_grad():
-                predicted_ids = model.generate(input_features, language='ko', task='transcribe', return_timestamps=True, prompt_ids=prompt_ids, condition_on_prev_tokens=False, compression_ratio_threshold=1.35, no_speech_threshold=0.6, logprob_threshold=-1.0, temperature=(0.0, 0.2, 0.4, 0.6, 0.8, 1.0), num_beams=5, no_repeat_ngram_size=3, repetition_penalty=1.2, length_penalty=1.0)
-            decoded_all = processor.batch_decode(predicted_ids, skip_special_tokens=False)
-            if turn_candidate_times or retain_word_alignment:
-                turn_alignment_requests.append({'chunks': list(batch), 'sequences': predicted_ids.detach().cpu()})
-            del input_features, predicted_ids
-        except Exception as exc:
-            if device != 'cuda' or not is_cuda_oom(exc, torch) or batch_size <= 1:
-                raise
-            previous_batch = batch_size
-            batch_size = next_lower_whisper_batch_size(batch_size)
-            del input_features, predicted_ids
-            try:
-                torch.cuda.empty_cache()
-            except Exception:
-                pass
-            log_func(f'  [GPU 메모리 자동 조정] batch {previous_batch} → {batch_size}; 같은 청크부터 재시도')
-            continue
-        for bj, (decoded, chunk_start_sec, chunk_bounds) in enumerate(zip(decoded_all, chunk_start_secs, batch)):
-            ci = bi + bj
-            chunk_duration_sec = (chunk_bounds[1] - chunk_bounds[0]) / SAMPLE_RATE
-            segments, _ = parse_whisper_tokens(decoded, audio_duration_sec=chunk_duration_sec)
-            for seg in segments:
-                if is_hallucination(seg['text']):
-                    log_func(f"    [환각 필터] {seg['text'][:50]}...")
-                    continue
-                count += 1
-                abs_start = seg['start'] + chunk_start_sec + time_offset
-                abs_end = seg['end'] + chunk_start_sec + time_offset
-                entries.append({'start': abs_start, 'end': abs_end, 'text': seg['text']})
-                log_func(f"    #{count} [{format_timestamp(abs_start)} --> {format_timestamp(abs_end)}] {seg['text']}")
-            elapsed = time.time() - t_start
-            current_chunk = chunk_offset + ci + 1
-            effective_total = total_chunks_global if total_chunks_global > 0 else total_chunks
-            progress_pct = current_chunk / effective_total * 100 if effective_total > 0 else 0
-            log_func(f'    -- chunk {ci + 1}/{total_chunks} ({progress_pct:.0f}%) | {elapsed:.0f}초 경과')
-            if progress_func is not None:
-                progress_func(current_chunk, effective_total)
-        bi += len(batch)
-    if defer_word_alignment and alignment_request_sink is not None:
-        alignment_request_sink.extend(turn_alignment_requests)
-    elif turn_alignment_requests:
-        try:
-            aligned_word_count = _append_existing_whisper_word_alignment(model, processor, device, torch_dtype, audio, turn_alignment_requests, word_alignment_sink, time_offset=time_offset, log_func=log_func)
-            log_func(f'  화자 전환 단어 정렬: {aligned_word_count}개')
-        except Exception as exc:
-            log_func(f'  [화자 전환 정렬 미적용] {exc}')
-    elapsed = time.time() - t_start
-    log_func(f'  완료: {len(entries)}개 자막 ({elapsed:.1f}초 소요)')
-    if device == 'cuda':
-        try:
-            torch.cuda.empty_cache()
-        except Exception:
-            pass
-    return (entries, total_chunks)
+            previous['end'] = start
+        result.append({'start': start, 'end': end, 'text': text})
+    return result
 
 def write_srt(entries, output_path):
     with open(output_path, 'w', encoding='utf-8') as f:
@@ -1279,6 +950,7 @@ def run_caption_generation(files_info, is_split, log_func=print, progress_func=N
     turn_words = []
     subtitle_episodes = []
     chunk_offset = 0
+    retry_chunks = 0
     total_start = time.time()
     try:
         for i, (afi, precomp_segs, preloaded) in enumerate(zip(audio_infos, all_precomputed_segments, all_preloaded_audios)):
@@ -1288,7 +960,51 @@ def run_caption_generation(files_info, is_split, log_func=print, progress_func=N
                 log_func('[취소] 파트 처리 중단됨')
                 break
             retained_alignment = []
-            entries, part_chunks = transcribe_audio(model, processor, device, torch_dtype, vad_model, vad_utils, afi['audio_path'], time_offset=afi['time_offset'], part_num=afi['part_num'], total_parts=afi['total_parts'], log_func=log_func, progress_func=progress_func, chunk_offset=chunk_offset, total_chunks_global=total_chunks_global, precomputed_speech_segments=precomp_segs, preloaded_audio=preloaded, stop_event=stop_event, initial_prompt_text=initial_prompt_text, retain_word_alignment=speaker_turn_split_enabled, defer_word_alignment=speaker_turn_split_enabled, alignment_request_sink=retained_alignment, word_alignment_sink=turn_words)
+            def decode(windows, index, progress, alignment):
+                return transcribe_audio(
+                    model, processor, device, torch_dtype, vad_model, vad_utils,
+                    afi['audio_path'], time_offset=afi['time_offset'], part_num=afi['part_num'],
+                    total_parts=afi['total_parts'], log_func=log_func, progress_func=progress,
+                    chunk_offset=index, total_chunks_global=total_chunks_global,
+                    precomputed_speech_segments=windows, preloaded_audio=preloaded,
+                    stop_event=stop_event, initial_prompt_text=initial_prompt_text,
+                    recognition_language='ko' if initial_prompt_text else 'auto',
+                    retain_word_alignment=speaker_turn_split_enabled,
+                    defer_word_alignment=speaker_turn_split_enabled,
+                    alignment_request_sink=alignment, word_alignment_sink=turn_words)
+
+            entries, part_chunks = decode(precomp_segs, chunk_offset, progress_func, retained_alignment)
+            missing = _uncovered_speech(entries, precomp_segs, len(preloaded), afi['time_offset'])
+            gap_batches = _gap_batches(missing)
+            discarded = []
+            for row in list(entries):
+                if stop_event is not None and stop_event.is_set():
+                    break
+                halves = _sparse_halves(row, precomp_segs, len(preloaded), afi['time_offset'])
+                if not halves:
+                    continue
+                trial, staged = [], []
+                for window in halves:
+                    if stop_event is not None and stop_event.is_set():
+                        break
+                    extra, retried = decode([window], total_chunks_global + retry_chunks, None, staged)
+                    retry_chunks += retried
+                    if not extra:
+                        break
+                    trial.extend(extra)
+                else:
+                    if _keeps_and_extends(row, trial):
+                        discarded.append(row['origin'])
+                        entries.remove(row)
+                        entries.extend(trial)
+                        retained_alignment.extend(staged)
+            for gaps in gap_batches:
+                if stop_event is not None and stop_event.is_set():
+                    break
+                extra, retried = decode(gaps, total_chunks_global + retry_chunks, None, retained_alignment)
+                retry_chunks += retried
+                entries.extend(extra)
+            entries.sort(key=lambda row: row['start'])
             all_entries.extend(entries)
             chunk_offset += part_chunks
             if speaker_turn_split_enabled:
@@ -1308,7 +1024,9 @@ def run_caption_generation(files_info, is_split, log_func=print, progress_func=N
                     backend_evidence = evidence.get('backend_evidence', {})
                     if isinstance(backend_evidence, dict) and isinstance(backend_evidence.get('sherpa_cpu'), dict):
                         turn_sherpa_evidence_parts[i] = backend_evidence['sherpa_cpu']
-                    turn_words.extend(part_turn_words)
+                    if discarded:
+                        part_turn_words = [w for w in part_turn_words if w['origin'] not in discarded]
+                    turn_words.extend(sorted(part_turn_words, key=lambda w: w['start']))
                     subtitle_episodes.extend(part_episodes)
                     turn_detection['parts'].append({'part_num': afi['part_num'], 'backends': evidence.get('backends', []), 'backend_counts': evidence.get('backend_counts', {}), 'backend_errors': evidence.get('errors', {}), 'transition_count': len(evidence['transitions']), 'strict_transition_count': len(evidence.get('strict_transitions', [])), 'reference_assist': evidence.get('reference_assist', {}), 'overlap_count': len(evidence['overlaps']), 'decisions': evidence['decisions']})
                     turn_detection['status'] = 'detected'
