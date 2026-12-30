@@ -23,6 +23,18 @@ def load_runtime():
     return entry
 
 
+def _editor_response(data):
+    """Keep immutable discovery evidence in the versioned local report."""
+    if not isinstance(data, dict) or not isinstance(data.get("qg1_review_packet"), dict):
+        return data
+    from scripts.admin.manager_outline import compact_editorial_edit_packet
+
+    result = dict(data, qg1_review_packet=compact_editorial_edit_packet(data["qg1_review_packet"]))
+    if "manager_outline_revisions" in data:
+        result["manager_outline_revisions"] = [_editor_response(row) for row in data["manager_outline_revisions"]]
+    return result
+
+
 def handler(store, *, assets=HERE):
     from publish.builder.loki_template import THEME_BOOT_CSP
 
@@ -47,7 +59,7 @@ def handler(store, *, assets=HERE):
 
         def _send(self, status, data, content_type="application/json; charset=utf-8", *, report=False, template=False):
             if not isinstance(data, bytes):
-                data = (json.dumps(data, ensure_ascii=False) if content_type.startswith("application/json") else data).encode("utf-8")
+                data = (json.dumps(_editor_response(data), ensure_ascii=False) if content_type.startswith("application/json") else data).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))

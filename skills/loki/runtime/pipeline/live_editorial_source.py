@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import json
 
-import hashlib
-
 import math
 
 import re
@@ -23,13 +21,9 @@ SCHEMA = "editorial.live-source-clock.v1"
 
 MAX_SOURCE_SRT_BYTES = 32_000_000
 
-MAX_GAME_CONTEXT_BYTES = 32_000_000
-
 _SHA = re.compile(r"[a-f0-9]{64}\Z")
 
 _ARCHIVE = re.compile(r"[a-f0-9]{32}-[1-9]\d*\Z")
-
-CONTEXT_SCHEMA = "editorial.live-manager-context.snapshot.v1"
 
 CONTEXT_PROJECTION = "editorial.live-manager-context.input.v1"
 
@@ -50,132 +44,6 @@ def manager_context_path(srt_path, *, revision_id=None):
         raise ValueError("live_manager_context_revision_invalid")
     return adjacent.with_suffix("") / (revision_id + ".json")
 
-def live_manager_context_projection(value, *, source_clock):
-    """Project bounded producer GET data without creating source/clock authority."""
-    if (not isinstance(value, dict) or set(value) - {"game_export"} not in (
-            {"schema_version", "snapshot", "manager_context"},
-            {"schema_version", "snapshot", "manager_context", "automatic_context"})
-            or value["schema_version"] != CONTEXT_SCHEMA
-            or len(json.dumps(value, ensure_ascii=False).encode("utf-8")) >
-                (MAX_GAME_CONTEXT_BYTES if "game_export" in value else 500_000)):
-        raise ValueError("live_manager_context_snapshot_invalid")
-    archive = source_clock["archive_id"]
-    opened = source_clock["broadcast_start_at_ms"]
-    snapshot, context = value["snapshot"], value["manager_context"]
-    if not isinstance(snapshot, dict) or not isinstance(context, dict) or snapshot.get("archive_id") != archive:
-        raise ValueError("live_manager_context_archive_mismatch")
-    archives = snapshot.get("archives")
-    if not isinstance(archives, list):
-        raise ValueError("live_manager_context_archive_mismatch")
-    matches = [row for row in archives if isinstance(row, dict) and row.get("id") == archive]
-    if (len(matches) != 1 or matches[0].get("channelId") != archive[:32]
-            or str(matches[0].get("liveId")) != archive[33:]
-            or matches[0].get("openAtMs") != opened
-            or matches[0].get("openAtConfidence") != "provider"):
-        raise ValueError("live_manager_context_archive_mismatch")
-    time = context.get("broadcastTime")
-    if (not isinstance(time, dict) or time.get("openAtMs") != opened
-            or time.get("mappingState") != "mapped"
-            or not _SHA.fullmatch(str(time.get("openAtRevision") or ""))):
-        raise ValueError("live_manager_context_clock_unconfirmed")
-    profile = snapshot.get("profile")
-    if profile is not None and (not isinstance(profile, dict)
-            or profile.get("channel_id") != archive[:32]
-            or not _SHA.fullmatch(str(profile.get("revision") or ""))
-            or not isinstance(profile.get("manager_context"), str)
-            or len(profile["manager_context"]) > 2000
-            or not isinstance(profile.get("streamer_name"), str)
-            or len(profile["streamer_name"]) > 100):
-        raise ValueError("live_manager_context_profile_invalid")
-    body = dict(schema_version=CONTEXT_PROJECTION, archive_id=archive,
-        broadcast_start_at_ms=opened, open_at_revision=time["openAtRevision"],
-        source_snapshot_sha256=digest(value), primary_evidence=False, vod_seek_verified=False,
-        profile={key: profile[key] for key in ("channel_id", "streamer_name", "manager_context", "revision")}
-            if profile is not None else None,
-        availability=dict(profile="included_untrusted" if profile is not None else "not_in_snapshot",
-            context="latest_revisions_in_bounded_get", notes="not_consumed", deep_reviews="not_consumed"),
-        policy=CONTEXT_POLICY)
-    source_id = "chzzk:" + archive[:32] + ":" + archive[33:]
-    specs = (("events", "event_id", "event_revision_id", "start_elapsed_ms", "end_elapsed_ms", "text_raw", 200),
-             ("directives", "directive_id", "directive_revision_id", "start_elapsed_ms", "end_elapsed_ms", "text_raw", 100),
-             ("scenes", "scene_id", "scene_revision_id", "from_elapsed_ms", "until_elapsed_ms", "claim", 100))
-    for family, id_key, revision_key, start_key, end_key, text_key, maximum in specs:
-        rows = context.get(family)
-        if not isinstance(rows, list) or len(rows) > maximum:
-            raise ValueError("live_manager_context_rows_invalid")
-        projected, seen = [], set()
-        for row in rows:
-            if (not isinstance(row, dict) or row.get("broadcast_id") != source_id
-                    or type(row.get(id_key)) is not int or row[id_key] < 1 or row[id_key] in seen
-                    or type(row.get(revision_key)) is not int or row[revision_key] < 1
-                    or type(row.get("revision")) is not int or row["revision"] < 1
-                    or row.get("status") not in {"active", "retracted"}
-                    or not isinstance(row.get(text_key), str) or len(row[text_key]) > 16000
-                    or type(row.get(start_key)) is not int or row[start_key] < 0
-                    or (row.get(end_key) is not None and (
-                        type(row[end_key]) is not int or row[end_key] <= row[start_key]))):
-                raise ValueError("live_manager_context_row_invalid")
-            if row.get("open_at_revision") != time["openAtRevision"]:
-                raise ValueError("live_manager_context_clock_revision_changed")
-            seen.add(row[id_key])
-            projected.append({key: row[key] for key in (
-                id_key, revision_key, "revision", "status", start_key, end_key, text_key,
-                "author_kind", "confidence", "parent_event_id", "scene_scope", "criteria_json") if key in row})
-        body[family] = projected
-    from .evidence_world.summary_hints import historical_context_projection
-    as_of = source_clock.get("context_as_of_ms")
-    automatic = value.get("automatic_context")
-    reason = "historical_context_not_in_frozen_source"
-    source = None
-    if automatic is not None:
-        reason = "historical_context_source_clock_mismatch"
-        if (isinstance(automatic, dict) and set(automatic) == {"as_of_ms", "source"}
-                and type(as_of) is int and 0 < as_of <= 2**53 - 1
-                and type(automatic["as_of_ms"]) is int and automatic["as_of_ms"] == as_of):
-            candidate = automatic["source"]
-            reason = "historical_context_source_mismatch"
-            if (isinstance(candidate, dict) and candidate.get("schema_version") == "ew.loom-hint-source.v1"
-                    and candidate.get("source_id") == source_id):
-                source = candidate
-    body["automatic_channel_context"] = historical_context_projection(
-        source if source is not None else dict(historical_context=dict(status="unavailable", reason=reason)),
-        producer_source_id=source_id, channel_uid=archive[:32], as_of_ms=as_of)
-    body["availability"]["automatic_context"] = body["automatic_channel_context"]["status"]
-    if "game_export" in value:
-        export = value["game_export"]
-        expected = "chzzk:" + archive[:32] + ":" + archive[33:]
-        if (not isinstance(export, dict) or set(export) != {"schema", "broadcastId", "cutoffRevision", "records", "sha256"}
-                or export.get("schema") != "chzz.live-game.approved-export.v1"
-                or export.get("broadcastId") != expected or type(export.get("cutoffRevision")) is not int
-                or export["cutoffRevision"] < 0 or not isinstance(export.get("records"), list)
-                or export["sha256"] != digest({key: item for key, item in export.items() if key != "sha256"})):
-            raise ValueError("live_manager_game_export_invalid")
-        latest, previous = {}, 0
-        for row in export["records"]:
-            if (not isinstance(row, dict) or type(row.get("approvalId")) is not int
-                    or not previous < row["approvalId"] <= export["cutoffRevision"]
-                    or not isinstance(row.get("proposalId"), str) or type(row.get("revision")) is not int
-                    or row["revision"] < 1 or row.get("status") not in {"active", "withdrawn"}
-                    or not isinstance(row.get("record"), dict) or row["record"].get("schema") != "chzz.live-game.record.v1"
-                    or type(row["record"].get("sourceActualAtMs")) is not int
-                    or "eventAtMs" in row["record"] and type(row["record"]["eventAtMs"]) is not int
-                    or type(row["record"].get("elapsedMs")) is not int or row["record"]["elapsedMs"] < 0
-                    or row["record"].get("openAtRevision") == time["openAtRevision"]
-                        and row["record"].get("eventAtMs", row["record"]["sourceActualAtMs"]) - opened != row["record"]["elapsedMs"]
-                    or len(json.dumps(row, ensure_ascii=False).encode()) > 70000):
-                raise ValueError("live_manager_game_export_invalid")
-            previous = row["approvalId"]
-            prior = latest.get(row["proposalId"])
-            if prior is None or row["revision"] > prior["revision"]:
-                latest[row["proposalId"]] = row
-        cutoff = source_clock.get("context_as_of_ms", 2**53 - 1)
-        body["approved_games"] = [dict(row, clockMapping="current_revision" if
-            row["record"].get("openAtRevision") == time["openAtRevision"] else "revision_differs")
-            for row in latest.values() if row["status"] == "active"
-            and row["record"]["sourceActualAtMs"] <= cutoff]
-        body["approved_game_export_sha256"] = export["sha256"]
-    return dict(body, projection_sha256=digest(body))
-
 def validate_live_manager_context_projection(value, *, source_clock):
     if (not isinstance(value, dict) or value.get("schema_version") != CONTEXT_PROJECTION
             or source_clock is None or value.get("archive_id") != source_clock["archive_id"]
@@ -185,35 +53,6 @@ def validate_live_manager_context_projection(value, *, source_clock):
             or digest({key: item for key, item in value.items() if key != "projection_sha256"}) != value.get("projection_sha256")):
         raise ValueError("live_manager_context_projection_changed")
     return value
-
-def load_live_manager_context(srt_path, *, source_clock, binding=None):
-    """Read an adjacent or explicitly bound revision; never adopt a late file."""
-    path = manager_context_path(srt_path)
-    if binding is not None and binding.get("path") != str(path.resolve()):
-        candidate = native_path(binding.get("path", ""))
-        path = manager_context_path(srt_path, revision_id=candidate.stem)
-        if (candidate != path.resolve() or path.parent.is_symlink()
-                or path.parent.resolve().parent != native_path(srt_path).resolve().parent):
-            raise ValueError("live_manager_context_source_changed")
-    if binding is None and not path.exists():
-        return None
-    if (source_clock is None or path.is_symlink() or not path.is_file()
-            or path.stat().st_size > MAX_GAME_CONTEXT_BYTES):
-        raise ValueError("live_manager_context_source_invalid")
-    raw = path.read_bytes()
-    sha = hashlib.sha256(raw).hexdigest()
-    identity = dict(path=str(path.resolve()), sha256=sha)
-    if binding is not None and binding != identity:
-        raise ValueError("live_manager_context_source_changed")
-    try:
-        clock = source_clock
-        if source_clock.get("kind") == "live":
-            clock = dict(source_clock, context_as_of_ms=source_clock["broadcast_start_at_ms"]
-                         + max(end for _, end, _ in _cues(native_path(srt_path))))
-        projection = live_manager_context_projection(json.loads(raw), source_clock=clock)
-    except (UnicodeError, json.JSONDecodeError) as exc:
-        raise ValueError("live_manager_context_source_invalid") from exc
-    return identity, projection
 
 def _cues(path):
     raw = path.read_bytes()

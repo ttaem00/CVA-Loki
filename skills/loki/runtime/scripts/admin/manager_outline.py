@@ -39,6 +39,16 @@ def _accepted_qg1_packet(
         raise ValueError("editorial_review_packet_not_accepted")
     return validated
 
+def compact_editorial_edit_packet(packet: dict) -> dict:
+    """Omit immutable, repeated discovery dispositions from editor transport only."""
+    result = dict(packet)
+    result["editorial_highlights"] = [
+        {key: value for key, value in row.items() if key != "evidence_dispositions"}
+        for row in packet.get("editorial_highlights") or []
+    ]
+    result["_evidence_dispositions_deferred"] = True
+    return result
+
 def _validate_editorial_packet_edit(current: dict, proposed: dict, *, duration_sec=None) -> dict:
     """Allow bounded Point/Story edits while preserving Highlight authority.
 

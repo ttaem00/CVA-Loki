@@ -6,6 +6,8 @@ Loki는 자료 준비·읽기 기록·검사·렌더를 맡는다. 단계는
 
 ## 경로와 식별 값
 
+승인된 독립 작성자는 설치 루트에서 명령을 실행하되 아래 예시의 `read-action.json`, `note.json`, `response.json` 등 임시 파일을 모두 `<job-root>/tmp/` 아래에 저장하고 그 경로를 인수로 사용한다.
+
 | 표기 | 사용할 값 |
 | --- | --- |
 | `<workspace-python>` | 설치 결과 `python`에 기록된 전용 Python |
@@ -21,6 +23,12 @@ Loki는 자료 준비·읽기 기록·검사·렌더를 맡는다. 단계는
 ## 1. 원자료 준비
 
 ### 공개 다시보기·VOD로 시작
+
+Windows 스킬 설치에서 아래의 `python <runtime>/loki.py --config <workspace>/loki.json` 작성 명령은 작업공간 루트에서 PowerShell 7로 `& .\.agents\skills\loki\runtime\Invoke-Loki.ps1`을 사용한다.
+
+Codex URL 자동 인계는 [스킬의 첫 실행 절차](../SKILL.md)를 따른다. `loki_writer`가
+`first_run.py --from-prepared`로 `ready_for_author`를 받았으면 1절의 수집과 수동 prepare는 완료됐다.
+반환된 작업 경로와 revision을 사용한다. 아래의 직접 수집과 수동 시간 설정은 별도 준비용이다.
 
 기본 전체 프로필 `multimodal`에는 공개 자료 수집, 로컬 Whisper large-v3-turbo,
 Silero VAD와 익명 F2 화자 전환 처리가 포함된다.
@@ -158,9 +166,11 @@ python <runtime>/loki.py --config <workspace>/loki.json prepare --spec <workspac
 기존의 고정된 작업을 사용한다. 자료나 작성자 정보가 바뀌었다면 변경을 확인하며,
 기존 작업에 조용히 덮어쓰지 않는다.
 
-작성 시간을 관측하려면 새 spec에 `authoring_minutes`를 넣는다. 요청한15분·30분 같은
+Codex URL 자동 인계의 `authoring_budget`은 관리자의 첫 요약 시작 승인 시각부터 적용한다. 준비 완료와 승인 대기를 구분한다. 호스트가 관리하는
+한도는 작업 재개로 연장되지 않는다. 별도 수동 작업의 시간을 관측하려면 새 spec에
+`authoring_minutes`를 넣는다. 요청한 15분·30분 같은
 목표는 준비된 자료에서의 작성 사용 방식이며 다운로드·STT를 포함한 전체 완료 약속이 아니다.
-준비가 끝난 뒤 시작한 시계는 강제 중지나 기존 예산 변경이 아니며, 초과해도 필요한 원문과
+수동 작업에서 준비가 끝난 뒤 시작한 시계는 강제 중지나 기존 예산 변경이 아니며, 초과해도 필요한 원문과
 국소 보정·유효 제출을 계속할 수 있다. 계측하지 않은 도구 대기·보정 시간은 미확인이다.
 
 ```text
@@ -174,10 +184,10 @@ python <runtime>/loki.py --config <workspace>/loki.json status --job-root <job-r
 
 ## 3. 원문 읽기와 메모
 
-반환된 식별 값과 도구 계약으로 `ew.tool.v1` action을 만들고 작업공간에 저장한다.
+스킬의 원문 탐색 절차에 따라 만든 `ew.tool.v1` 파일 경로를 `--action`에 전달한다.
 
 ```text
-python <runtime>/loki.py --config <workspace>/loki.json read --job-root <job-root> --expected-revision <revision> --action <workspace>/read-action.json
+python <runtime>/loki.py --config <workspace>/loki.json read --job-root <job-root> --expected-revision <revision> --action <job-root>/tmp/read-action.json
 ```
 
 검색·탐색 결과는 읽을 위치를 찾는 단서다. 인용하거나 판단에 사용할 STT cue 전체와
@@ -191,8 +201,7 @@ python <runtime>/loki.py --config <workspace>/loki.json read --job-root <job-roo
 기본 compact 응답 `ew.owner_read.v1`은 원문을 요약하지 않고 반복 정보를 줄인다.
 `record_columns`와 `record_rows`를 대응시키고 `record_defaults`를 합쳐 읽는다.
 긴 원문이 나뉘면 같은 `record_id`의 `raw_char_start`·`raw_char_end`·`raw_char_total`을
-따라 모든 조각을 확인한다. `next_cursor`가 남으면 같은 요청에 그 cursor를 넣어 계속
-읽는다. 한 행이나 한 페이지를 완전한 cue로 가정하지 않는다. 재개 시 원래 작업의
+따라 모든 조각을 확인한다. 원문 응답에 `next_cursor`가 남으면 `continuation --job-root <job-root> --expected-revision <revision> --read-id <read_id>`가 반환한 `next_original_action`을 그대로 실행한다. 한 행이나 한 페이지를 완전한 cue로 가정하지 않는다. 재개 시 원래 작업의
 읽기·검색 정책과 cursor를 유지하고, 정책 변경을 기존 작업에 일괄 적용하지 않는다.
 자료 종류별 전송 순서를 사건 순서로 해석하지 않는다. 원래 시각과 locator를 대조해
 방송의 흐름을 판단한다.
@@ -201,7 +210,7 @@ python <runtime>/loki.py --config <workspace>/loki.json read --job-root <job-roo
 `memory`는 그 메모를 불러온다. 메모를 사실로 채택하기 전에 원문과 후속 정정을 대조한다.
 
 ```text
-python <runtime>/loki.py --config <workspace>/loki.json remember --job-root <job-root> --expected-revision <revision> --note <workspace>/note.json
+python <runtime>/loki.py --config <workspace>/loki.json remember --job-root <job-root> --expected-revision <revision> --note <job-root>/tmp/note.json
 python <runtime>/loki.py --config <workspace>/loki.json memory --job-root <job-root> --expected-revision <revision> --query <search-text>
 ```
 
@@ -289,9 +298,9 @@ Story에는 별도 중요도를 넣지 않는다. 작성자는 manager/display_r
 
 ```text
 # 1단계: 무부작용 사전 검사 (스키마·근거·미반영 메모 점검)
-python <runtime>/loki.py --config <workspace>/loki.json submit --job-root <job-root> --expected-revision <revision> --response <workspace>/response.json --validate-only
+python <runtime>/loki.py --config <workspace>/loki.json submit --job-root <job-root> --expected-revision <revision> --response <job-root>/tmp/response.json --validate-only
 # 2단계: 최종 제출
-python <runtime>/loki.py --config <workspace>/loki.json submit --job-root <job-root> --expected-revision <revision> --response <workspace>/response.json
+python <runtime>/loki.py --config <workspace>/loki.json submit --job-root <job-root> --expected-revision <revision> --response <job-root>/tmp/response.json
 ```
 
 ### 선택적 짧은 영상 검증 (`short_video_check.py`), Web Pack, 로컬 LLM, 크리에이터 내보내기

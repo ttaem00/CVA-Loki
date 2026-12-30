@@ -111,7 +111,7 @@
       if (dirty) {
         editorDecisionStateEl.textContent = '변경 사항이 있습니다. 미리보기로 확인한 뒤 로컬 저장 여부를 결정하세요.';
       } else {
-        editorDecisionStateEl.textContent = '저장된 상태입니다. 공개 반영은 별도 공개 버튼과 확인을 거쳐야 실행됩니다.';
+        editorDecisionStateEl.textContent = '이 PC에 저장됐습니다.';
       }
     }
     function setDirty(v) {

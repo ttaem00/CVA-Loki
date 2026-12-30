@@ -91,54 +91,10 @@ def _retained_vod_binding(logical, physical, sha256):
     return RetainedVODRead(native_path(logical).resolve(), physical, sha256, identity)
 
 def _published_frozen_original(logical, *, work, video_no, sha256, duration_sec):
-    """Prefer the native retained original once this exact saved source is active."""
-    import os
-    import subprocess
-    from time import monotonic
-    from .vod_search_index import _plain
+    from .editorial_native_retained import published_frozen_original
 
-    if os.name != "nt" or not (work / "live-engine" / "catalog.sqlite").is_file():
-        return None
-    from .dayline_origin_cold import _container, _native_original
-    from .editorial_native_retained import _catalog, _members
-    from .live_family_retention import _json
-    from .live_original_vod_archive import _path, _physical_identity
-
-    try:
-        logical, work = _plain(logical), _plain(work)
-        if (logical.parent != work / video_no or logical.suffix.lower() != ".mp4"
-                or ".seekable-" in logical.stem):
-            return None
-        owner, cold = _container(work.parent)
-        current = _catalog(owner, video_no)
-        if current is None:
-            return None
-        archive, proof = current
-        receipt = cold / "work" / "_vod-search" / "retention" / (archive + ".json")
-        published = _json(receipt, expected_sha256=proof["receiptSha256"])
-        members = _members(published, archive, proof, video_no)
-        original = published["plan"].get("registered_original")
-        if (not isinstance(original, dict) or original.get("video_no") != video_no
-                or original.get("archive") != archive or original.get("sha256") != sha256
-                or members.get(Path(logical.name)) != (original.get("size_bytes"), sha256)
-                or type(original.get("duration_ms")) is not int
-                or not same_media_clock(original["duration_ms"] / 1000, duration_sec)):
-            return None
-        physical = _path(cold, video_no)
-        before = _physical_identity(physical.stat())
-        registered = _native_original(owner, cold, {"vodNo": video_no}, monotonic() + 120,
-                                      expected_sha256=sha256)
-        if (registered.get("archive") != archive or registered.get("size") != original["size_bytes"]
-                or registered.get("duration") != original["duration_ms"] / 1000
-                or _physical_identity(_path(cold, video_no).stat()) != before):
-            return None
-        _json(receipt, expected_sha256=proof["receiptSha256"])
-        if _container(work.parent) == (owner, cold) and _catalog(owner, video_no) == current:
-            return RetainedVODRead(logical, physical, sha256, before)
-    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
-
-        pass
-    return None
+    return published_frozen_original(logical, work=work, video_no=video_no, sha256=sha256,
+                                     duration_sec=duration_sec)
 
 def frozen_retained_vod_read(logical, *, work_dir, video_no, window, duration_sec):
     """An existing full-VOD window can reopen only its exact sealed bytes."""
@@ -647,10 +603,9 @@ def _current_display_clock(session, root, catalog):
                 and cached.get("sourceRevision") == source.source_revision and cached.get("basis") == basis):
             current = cached["mapping"]
         else:
-            from .live_vod_repair import repair
-            current = repair(dict(archive=original["archive"], videoNo=str(catalog["video_no"]),
-                                  action="align", observeTerminal=True),
-                alignment_output_root=root / "clock-alignment")
+            from .editorial_native_retained import align_retained_clock
+            current = align_retained_clock(original["archive"], str(catalog["video_no"]),
+                                           root / "clock-alignment")
     proof = dict(archive=original["archive"], source_sha256=original["srt_sha256"],
                  original_mapping=deepcopy(mapping), current_mapping=deepcopy(current))
     _display_clock_offset(proof, catalog)

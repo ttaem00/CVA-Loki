@@ -11,10 +11,22 @@ import re
 from urllib.parse import urlsplit
 
 DENIED_PARTS = {".git", ".env", ".claude", ".runtime", "work", "output", "site", "data", "logs", "secrets", "credentials"}
-DENIED_MODULES = {"codex_cli.py", "cookie_refresh.py", "openai_responses_free.py", "chzzk_browser_login.py", "daemon.py", "dashboard.py"}
+DENIED_MODULES = {"codex_cli.py", "cookie_refresh.py", "openai_responses_free.py", "chzzk_browser_login.py", "daemon.py",
+                  "dashboard.py", "dayline_origin_cold.py", "linux_owner.py"}
 REJECTED_UI = {"skills/loki/runtime/ui/" + name for name in ("index.html", "review.js", "review.css")}
 SECRET = re.compile(r"(?:sk-(?:proj-)?[A-Za-z0-9_-]{24,}|gh[pousr]_[A-Za-z0-9]{24,}|-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----)")
 VERSION_POLICY_ASSET = "vendor/chat-analyze-engine/config/loki_versions.json"
+
+PREVIOUS_REBUILD = {
+    "version": "3.0.9.6",
+    "tag": "v3.0.9.6-r2",
+    "previous_sha256": "064b44301710e70f4281879855f2b8d6f3b2c5befc054da5dc19519a4b24e386",
+}
+APPROVED_REBUILD = {
+    "version": "3.0.9.6",
+    "tag": "v3.0.9.6-r3",
+    "previous_sha256": "1d6da9f6eac97f3a70d22eb33ab609ac611c273a149db73314b4438830423448",
+}
 
 
 class _LocalAssetReferences(HTMLParser):
@@ -61,7 +73,7 @@ def _version_contract(root, manifest, plugin):
                 raise ValueError("release_version_contract_changed")
     tag = f"v{version}"
     if manifest.get("rebuild") is not None:
-        if manifest["rebuild"].get("tag") != f"{tag}-r2" or manifest["rebuild"].get("version") != version:
+        if manifest["rebuild"] not in (PREVIOUS_REBUILD, APPROVED_REBUILD) or manifest["rebuild"]["version"] != version:
             raise ValueError("release_rebuild_identity_mismatch")
         tag = manifest["rebuild"]["tag"]
     declarations = {
@@ -166,7 +178,7 @@ def validate(root):
     for required in ("install.py", "verify_release.py"):
         if not (root / required).is_file():
             raise ValueError("release_installer_incomplete: " + required)
-    for required in ("SKILL.md", "runtime/loki.py", "runtime/source-manifest.json", "runtime/install.py", "runtime/branding.html",
+    for required in ("SKILL.md", "runtime/first_run.py", "runtime/writer_host.py", "runtime/Invoke-Loki.ps1", "runtime/loki.py", "runtime/source-manifest.json", "runtime/install.py", "runtime/branding.html",
                      "runtime/selftest.py", "runtime/requirements.txt", "runtime/local_tools.py", "runtime/node_runtime.py",
                      "runtime/device_setup.py", "runtime/multimodal_setup.py", "runtime/multimodal_worker.py",
                      "runtime/media_selftest.py", "runtime/review.py", "runtime/review_store.py",

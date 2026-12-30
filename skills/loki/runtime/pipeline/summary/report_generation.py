@@ -335,6 +335,7 @@ def _commit_generated_report_artifacts(
     producer_code_version: str = "",
     summary_local_vector_index: Optional[dict] = None,
     work_dir: str | Path | None = None,
+    job_local_index: bool = False,
     announce_proposal_source: bool = True,
     collaboration_evidence: Callable[[], tuple[dict | None, int | None]] | None = None,
 ) -> tuple[str, str, str]:
@@ -367,6 +368,11 @@ def _commit_generated_report_artifacts(
         from ..vod_search_index import default_database_path, read_status
 
         database = default_database_path(work_dir, vod_info.video_no)
+        work_root = database.parent.parent
+        if job_local_index:
+
+
+            database = default_database_path(Path(output_dir).parent)
         report_base = Path(md_path).stem
 
         def assert_unretained_source():
@@ -447,7 +453,6 @@ def _commit_generated_report_artifacts(
             assert_unretained_source()
             try:
                 from ..vod_search_index import register_report
-                work_root = database.parent.parent
                 stored = register_report(database_path=database,
                     roots={"work": work_root, "output": Path(output_dir).resolve()},
                     metadata_path=Path(meta_path).resolve(), markdown_path=Path(md_path).resolve(),
@@ -579,6 +584,7 @@ def generate_reports(
     collaboration_evidence: Callable[[], tuple[dict | None, int | None]] | None = None,
     live_report_owner: dict[str, str] | None = None,
     content_cards_used: Optional[list[dict]] = None,
+    job_local_index: bool = False,
 ) -> tuple[str, str, str]:
     """Markdown + HTML + metadata JSON 저장"""
     os.makedirs(output_dir, exist_ok=True)
@@ -1119,6 +1125,7 @@ def generate_reports(
         producer_code_version=producer_code_version,
         summary_local_vector_index=summary_local_vector_index,
         work_dir=index_work_dir,
+        job_local_index=job_local_index,
         announce_proposal_source=announce_proposal_source,
         collaboration_evidence=collaboration_evidence,
     )

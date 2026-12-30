@@ -319,6 +319,7 @@ def export_web_pack(job_root: Path, output_zip: Path, *, expected_revision: str)
     """Create both Web AI ZIP and <=8-file flat folder preserving all EvidenceWorld assets."""
     from pipeline import editorial_current_conversation as current
     from pipeline.evidence_world.contracts import canonical_json
+    from pipeline.evidence_world.signal_view import chat_peak_overview
 
     root, prepared, _ = current._load(job_root)
     if expected_revision != prepared["prepared_revision"]:
@@ -378,7 +379,7 @@ def export_web_pack(job_root: Path, output_zip: Path, *, expected_revision: str)
         "quick_contract": author_input.get("quick_contract"),
         "signal_orientation": signal_orientation,
         "phrase_view": nav_reads.get("phrase_view") or author_input.get("phrase_view") or [],
-        "support_proposals": packet.get("support_proposals") or [],
+        "support_proposals": [chat_peak_overview(row) for row in packet.get("support_proposals") or []],
         "document_vector_clusters": cluster_summary,
         "local_chunk_hints": author_input.get("local_chunk_hints"),
         "broadcast_flow_context": author_input.get("broadcast_flow_context") or {},

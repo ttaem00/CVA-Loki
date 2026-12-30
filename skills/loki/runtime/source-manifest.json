@@ -5,7 +5,7 @@
     {
       "module": "content.network",
       "source_path": "content/network.py",
-      "source_sha256": "92fda7fd6f47cb9753b901c0e8d64ef7d594f6f3fd13da6a81ebf9f5013aba34",
+      "source_sha256": "806953fe3dd6c7caa0e7354a20ffedbffd41347066c558e7f930183bc3cac0eb",
       "symbols": [
         "NetworkManager",
         "public_requests",
@@ -32,11 +32,11 @@
         "urljoin",
         "urlsplit"
       ],
-      "export_sha256": "2256299883d2aa7228b7e3696ec3a23bbabe80c504e4df0fb6eec1b10e382b98",
+      "export_sha256": "fd46b21c2d629052bbc478ba65dac11401cf3de2b9080290c6765a16e720a12a",
       "overlay": true,
       "trimmed_imports": [],
       "upstream_sha256": "9e346e421cc7ed2d0e9dde3e93b6d12a461020af00ff618fd36124f1574ef49d",
-      "extracted_sha256": "1188d9c04b28b787122fce561d2f1737146500a2b1f34442541619407e538821",
+      "extracted_sha256": "0c890a3f1cc7634364fbd1cf1865911cfd0b85942b3de28c907ea8e2c3efadb6",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -149,33 +149,19 @@
       "source_path": "pipeline/admin_search.py",
       "source_sha256": "02a3391e086158f72988d9d928eaf40053e5ba147009061956fd4c683cca9a73",
       "symbols": [
-        "_iter_vod_records",
-        "_search_summary"
+        "_iter_vod_records"
       ],
       "selected_symbols": [
         "Iterable",
         "Path",
-        "SearchMatch",
-        "_SNIPPET_RADIUS",
-        "_TIMELINE_HEADER_RE",
-        "_hms_to_ms",
         "_iter_vod_records",
-        "_make_snippet",
-        "_search_summary",
         "annotations",
-        "dataclass",
-        "json",
-        "re"
+        "json"
       ],
-      "export_sha256": "03a69ba0fd3dbf2cfe05e545cf082f704e10d3b4fd9cc0f0eec15c090ae9211e",
+      "export_sha256": "735b68546d2392931b33eefda6bcb381de1643d149fad47bd86cd9a39245e40d",
       "overlay": false,
-      "trimmed_imports": [
-        {
-          "line": 17,
-          "exported": "from dataclasses import dataclass"
-        }
-      ],
-      "extracted_sha256": "78b5b190b60ead627a62fd4a47e3e581a6f0800024e8ec12e0df1ee3ac8cfc09",
+      "trimmed_imports": [],
+      "extracted_sha256": "735b68546d2392931b33eefda6bcb381de1643d149fad47bd86cd9a39245e40d",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -800,28 +786,6 @@
       "export_policy": "public-commentary-v1"
     },
     {
-      "module": "pipeline.codex_runtime",
-      "source_path": "pipeline/codex_runtime.py",
-      "source_sha256": "e1f1a0729a427ead6afdc8f77d79997558b963e7007f906951c4de45759482ef",
-      "symbols": [
-        "is_native_linux_release"
-      ],
-      "selected_symbols": [
-        "Path",
-        "_LINUX_RELEASE_MOUNT",
-        "_LINUX_RELEASE_ROOT",
-        "_repo_root",
-        "annotations",
-        "is_native_linux_release",
-        "sys"
-      ],
-      "export_sha256": "cf194559f07926c8e7066e6f5b412e2492cb3d6396f11722fbe4d16953e69172",
-      "overlay": false,
-      "trimmed_imports": [],
-      "extracted_sha256": "cf194559f07926c8e7066e6f5b412e2492cb3d6396f11722fbe4d16953e69172",
-      "export_policy": "public-commentary-v1"
-    },
-    {
       "module": "pipeline.collaboration_candidates",
       "source_path": "pipeline/collaboration_candidates.py",
       "source_sha256": "0cfaf525303ced41c8583357b024f32364df429e6e871c5e7172ac444a06bb96",
@@ -1101,8 +1065,6 @@
         "SUMMARY_PIPELINE_LEGACY",
         "SUMMARY_PIPELINE_METADATA_SCHEMA_VERSION",
         "SUMMARY_PIPELINE_VERSIONS",
-        "_config_path",
-        "get_cookies",
         "load_config",
         "normalize_summary_pipeline_version",
         "runtime_data_path",
@@ -1111,7 +1073,6 @@
         "summary_pipeline_release_identity"
       ],
       "selected_symbols": [
-        "CONFIG_FILENAME",
         "EDITORIAL_PRODUCTION_PIPELINES",
         "FULL_AUTHOR_PIPELINES",
         "LOKI_LABEL",
@@ -1120,12 +1081,10 @@
         "SUMMARY_PIPELINE_LEGACY",
         "SUMMARY_PIPELINE_METADATA_SCHEMA_VERSION",
         "SUMMARY_PIPELINE_VERSIONS",
-        "_config_path",
         "_loki_identity",
         "_loki_label",
         "_loki_pipelines",
         "_normalize_loki_pipeline",
-        "get_cookies",
         "load_config",
         "normalize_summary_pipeline_version",
         "runtime_data_path",
@@ -1133,7 +1092,7 @@
         "summary_pipeline_manager_label",
         "summary_pipeline_release_identity"
       ],
-      "export_sha256": "95800099d5e3a361b53956600dbb158402c99c9cf15c46e621a2bd2d2429d11e",
+      "export_sha256": "950c1b6dcf62ab83e04241a12d46fa5ea62b4e41f437db6f5d21ea88aa31c250",
       "overlay": true,
       "trimmed_imports": [
         {
@@ -1142,7 +1101,7 @@
         }
       ],
       "upstream_sha256": "f0eb5748b3817ddbde71e469a37730fee173c586b29dbd2e8bd2070bd140caf1",
-      "extracted_sha256": "95800099d5e3a361b53956600dbb158402c99c9cf15c46e621a2bd2d2429d11e",
+      "extracted_sha256": "950c1b6dcf62ab83e04241a12d46fa5ea62b4e41f437db6f5d21ea88aa31c250",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -1232,8 +1191,9 @@
     {
       "module": "pipeline.content_info_ingest",
       "source_path": "pipeline/content_info_ingest.py",
-      "source_sha256": "2db5eecc64c2a23e43b48158e8526451e95843c1707596e6acf7659eab6b102e",
+      "source_sha256": "79957f44c5c545de8ae4150bc1523949b50b1dd497f2a73ae5187b0e5ab4f581",
       "symbols": [
+        "_fetch_single_attempt",
         "auto_ingest_memo_references",
         "auto_ingest_post_summary_content_card",
         "extract_content_card_draft",
@@ -1249,7 +1209,6 @@
         "Iterable",
         "Mapping",
         "Path",
-        "ProxyHandler",
         "Request",
         "STATUS_APPROVED",
         "STATUS_DISABLED",
@@ -1319,9 +1278,7 @@
         "_detect_table_delimiter",
         "_extract_fields_from_lines",
         "_factual_summary_excerpt",
-        "_fetch_host_bridge_reference",
         "_fetch_single_attempt",
-        "_fetch_with_chrome_and_host_fallback",
         "_is_streaming_domain_wiki_draft",
         "_is_ui_or_keybind_noise",
         "_looks_like_participant_header",
@@ -1369,36 +1326,36 @@
         "unquote",
         "urlparse"
       ],
-      "export_sha256": "10acfa95a24f78cb40a362eb8d0e9195c912de562a73af1c34abf8fe44d46134",
+      "export_sha256": "ab02ea9fd4c8b2b7c7cca571fb77e4f4e81eef9ee2f65b0f3002734f11a63761",
       "overlay": false,
       "trimmed_imports": [
         {
           "line": 21,
-          "exported": "from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener"
+          "exported": "from urllib.request import HTTPRedirectHandler, Request, build_opener"
         },
         {
           "line": 23,
           "exported": "from .content_info import STATUS_APPROVED, STATUS_DISABLED, ContentInfoStore, count_term_mentions, derive_display_name, normalize_content_payload, normalize_name, normalize_reference_url"
         }
       ],
-      "extracted_sha256": "8d2aa1b467e14594a09ceb634cc28a2922d7cf88a82319372dd63f5bfefe77fa",
+      "extracted_sha256": "d05d60d7b413f512bba0ae7f6043866f2ff83bbeacc5431e5c9312e9eba675e5",
       "export_policy": "public-commentary-v1"
     },
     {
       "module": "pipeline.content_info_transport",
       "source_path": "pipeline/content_info_transport.py",
-      "source_sha256": "a80f8a13b066ec3006ae8c91c7d91f3ce18d2dff54a7b1d876801e854bbab9a7",
+      "source_sha256": "c651a60c30f49e1e1412e1fdea3c33f62aacdba2d41a294243f72a81a13aa2c8",
       "symbols": [
-        "private_content_reference_transport"
+        "fetch_content_reference"
       ],
       "selected_symbols": [
-        "private_content_reference_transport"
+        "fetch_content_reference"
       ],
-      "export_sha256": "9cc8f7e0394ad0420f7d5cecc4297436218de7645ce75e710d2f96b4db5152f6",
+      "export_sha256": "54348ce550931c3dd9a8fc79879213a488628aa1f46dacffa4969956bab8c268",
       "overlay": true,
       "trimmed_imports": [],
-      "upstream_sha256": "f3dbfeff3ec95fd15ffad107e1eb7a4d9bc629394bcc8137b0723e4d98be5355",
-      "extracted_sha256": "9cc8f7e0394ad0420f7d5cecc4297436218de7645ce75e710d2f96b4db5152f6",
+      "upstream_sha256": "4db3c65fbaed3a2114d3836e4822d27d82560f356690b73d7e48d8a7b0f076a5",
+      "extracted_sha256": "54348ce550931c3dd9a8fc79879213a488628aa1f46dacffa4969956bab8c268",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -1742,63 +1699,20 @@
       "export_policy": "public-commentary-v1"
     },
     {
-      "module": "pipeline.dayline_origin_cold",
-      "source_path": "pipeline/dayline_origin_cold.py",
-      "source_sha256": "5b142102bb34dcce495db69a2372f1473ae1e01d612be38e8304b5ce6cdcd8ff",
-      "symbols": [
-        "ColdInputUnavailable",
-        "_container",
-        "_native_original"
-      ],
-      "selected_symbols": [
-        "ColdInputUnavailable",
-        "Path",
-        "_container",
-        "_native_bind",
-        "_native_original",
-        "annotations",
-        "json",
-        "re",
-        "subprocess",
-        "time"
-      ],
-      "export_sha256": "c880289f7fd94c4cf35416e95e0e82ab670a053443b5f76dc7cc5584a3f67ed6",
-      "overlay": false,
-      "trimmed_imports": [
-        {
-          "line": 7,
-          "exported": "from pathlib import Path"
-        }
-      ],
-      "extracted_sha256": "657390d7d31bd108ad05e7d409d5380f0da22410a684af86523dba5aa0df608d",
-      "export_policy": "public-commentary-v1"
-    },
-    {
       "module": "pipeline.distribution_vod",
       "source_path": "pipeline/distribution_vod.py",
-      "source_sha256": "f16ccd8e5c2b1dc26a952b9b1d3c8658eb2967577e016b4bcf17a52c09fc2314",
+      "source_sha256": "56b735b631c0e71dfff930bd651675ab3c62828af14d536f25af0000da840d78",
       "symbols": [
         "distribution_source"
       ],
       "selected_symbols": [
-        "KEY",
-        "Mapping",
-        "Path",
-        "_DATA_ROOT",
-        "_Grant",
-        "_MINT",
-        "annotations",
-        "dataclass",
-        "distribution_runtime",
-        "distribution_source",
-        "installation",
-        "is_native_linux_release",
-        "os"
+        "distribution_source"
       ],
-      "export_sha256": "af40c244ef4bcbff4eee3987fc5b63768e29c6b42ca7b680420b24b72ece91b4",
-      "overlay": false,
+      "export_sha256": "46ffd57e0244f496af35ecf493b597259fe6da1a10ebac337757b00cdcff23e4",
+      "overlay": true,
       "trimmed_imports": [],
-      "extracted_sha256": "af40c244ef4bcbff4eee3987fc5b63768e29c6b42ca7b680420b24b72ece91b4",
+      "upstream_sha256": "f16ccd8e5c2b1dc26a952b9b1d3c8658eb2967577e016b4bcf17a52c09fc2314",
+      "extracted_sha256": "46ffd57e0244f496af35ecf493b597259fe6da1a10ebac337757b00cdcff23e4",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -1807,7 +1721,6 @@
       "source_sha256": "8f368d3c66cd0cf8c6a89042c79ba7c84e07a6e9b98c9a49eee6ab60709db0bc",
       "symbols": [
         "_is_valid_media_file",
-        "_load_m3u8_media_snapshot",
         "_load_m3u8_playlist",
         "_parse_m3u8_attrs",
         "_resolve_m3u8_child_url",
@@ -2130,23 +2043,6 @@
       "export_policy": "public-commentary-v1"
     },
     {
-      "module": "pipeline.editorial_candidate_budget",
-      "source_path": "pipeline/editorial_candidate_budget.py",
-      "source_sha256": "e7aebc93d40af37145b4eafe88187d77d54ec77df3f7c90116c0180061285a20",
-      "symbols": [
-        "REPORTED_USAGE_STOP"
-      ],
-      "selected_symbols": [
-        "REPORTED_USAGE_STOP",
-        "annotations"
-      ],
-      "export_sha256": "432a4cbe3970e8c30a47e86037db8d6398e045e6fd658e68d35f813c3e03dece",
-      "overlay": false,
-      "trimmed_imports": [],
-      "extracted_sha256": "432a4cbe3970e8c30a47e86037db8d6398e045e6fd658e68d35f813c3e03dece",
-      "export_policy": "public-commentary-v1"
-    },
-    {
       "module": "pipeline.editorial_context_author",
       "source_path": "pipeline/editorial_context_author.py",
       "source_sha256": "3e4943f33d00330b57b064c20903cf40d6a7874ba41af157211f1a5e37352643",
@@ -2239,7 +2135,7 @@
     {
       "module": "pipeline.editorial_current_conversation",
       "source_path": "pipeline/editorial_current_conversation.py",
-      "source_sha256": "6de7c28432f95b483d746d7425cd4e62c24706bc519e832321238c9eeb3c8a90",
+      "source_sha256": "8b2bb4a4cd88bab760723aa7c7599381c235aa409a439630ccc48262102e39c5",
       "symbols": [
         "cli_result_json",
         "continuation",
@@ -2264,6 +2160,7 @@
         "_VERIFIED_WIRE_HINTS_SEAL",
         "_attach_anonymous_voice_hints",
         "_authoring_time",
+        "_check_approval_window",
         "_citation_paths",
         "_code_hashes",
         "_compute_voice_tags",
@@ -2294,7 +2191,7 @@
         "_remember_wire_hints_seal",
         "_render",
         "_report_source_kwargs",
-        "_require_authored_queue_submission",
+        "_require_authored_submission",
         "_resolve_wire_hints_seal",
         "_service",
         "_session_read_summary",
@@ -2335,10 +2232,10 @@
         "time",
         "uses_loki_308_profile"
       ],
-      "export_sha256": "82a6c155afc493479e41196dc1a5f9ca63ce8c501f85ab4077ddc4d7cbafe03b",
+      "export_sha256": "109cb334ba250e812f739b88fe6df06383826242271f86b4835f0b1bf6bf60a0",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "528f4c6db12186fc1c329aa78b6a59440a9b9b7784f57e0e201cbc51dd190466",
+      "extracted_sha256": "73785afbe0307562d15a8bf89bdfc6b8a6ec24dfc759c61752ea37f81ec38be2",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -2657,7 +2554,7 @@
     {
       "module": "pipeline.editorial_highlight_projection",
       "source_path": "pipeline/editorial_highlight_projection.py",
-      "source_sha256": "4156189adb1e4acb19d9c8b6be76c46907cc50a671b4a4070db476c8e8d0fb61",
+      "source_sha256": "d88aeb16bb240b82ceb668ffc00308324ea6055ca27008ed77be5153406962ae",
       "symbols": [
         "_clock_seconds",
         "broadcast_map_identity_hash",
@@ -2676,10 +2573,10 @@
         "validate_editorial_authority_shape",
         "validate_qg1_preview_payload"
       ],
-      "export_sha256": "6a3a042e0e50047c186b3c9408352e32fb3711363e3f4cfb05f309d69f5309bc",
+      "export_sha256": "749badc5032d14f34740b1c102b7034c9bb7905f27339ccb477759b04bfc5d3a",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "1129f2677c282fc658204cd00c7802afc81f651a376fd8fe1481ceacb6bf4034",
+      "extracted_sha256": "76c31ca15f0abf6e67f38295c95a1548e26970ab4e835b7c3e805a8a8260f891",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -2732,7 +2629,7 @@
     {
       "module": "pipeline.editorial_media_request",
       "source_path": "pipeline/editorial_media_request.py",
-      "source_sha256": "87f4ea59ae83622ec1cd0a4684a566ddabb6281244d45e9a1c8c99f56597ae36",
+      "source_sha256": "bc5978dd03ca34e58b32bae4f96edc0c0dd6023176fb1c1bb98ebc0fb4a3253d",
       "symbols": [
         "_safe_media_unavailable_code",
         "current_conversation_media_session",
@@ -2792,10 +2689,10 @@
         "subprocess",
         "summarize_media_coverage_from_windows"
       ],
-      "export_sha256": "7a0cb19dfda888f2591e10883918349c95093a95f2122b0a86479e6137402c35",
+      "export_sha256": "604f91f9458849116f5a60c73f63b8d8096f434d84c8d41942b2fb64920d5baa",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "ee7a609a1c0ee62aa93f0ffb161952ba50cd1be298aae4cc16ae3d9fca8ce5d2",
+      "extracted_sha256": "ddc43b5df31e03dcbb0be63246e59a7295515559459e19be490231ef46c99add",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -2961,45 +2858,23 @@
     {
       "module": "pipeline.editorial_native_retained",
       "source_path": "pipeline/editorial_native_retained.py",
-      "source_sha256": "8aa7d7adc42f9a847e9bceedc965e4abc723a9b1b2d894b5bbef93a74b4f9757",
+      "source_sha256": "c65b573eb119e5d8ffb0ac238131b3aca7e7125736f809e528cbf7a445ab3730",
       "symbols": [
-        "_catalog",
-        "_members",
-        "native_retained_saved_read"
+        "align_retained_clock",
+        "native_retained_saved_read",
+        "published_frozen_original"
       ],
       "selected_symbols": [
-        "MAX_FILES",
-        "Path",
-        "PurePosixPath",
-        "PureWindowsPath",
-        "SCHEMA",
-        "_ARCHIVE",
-        "_OWNER_QUERY",
-        "_SHA",
-        "_SavedRead",
-        "_catalog",
-        "_checked_path",
-        "_json",
-        "_members",
-        "_path",
-        "_physical_identity",
-        "_plain",
-        "_recognize",
-        "contextmanager",
-        "digest",
-        "file_digest",
-        "json",
-        "native_path",
+        "align_retained_clock",
         "native_retained_saved_read",
-        "os",
-        "re",
-        "scoped_path_resolver",
-        "subprocess"
+        "nullcontext",
+        "published_frozen_original"
       ],
-      "export_sha256": "82febf3080ccd7ae014fb55b642273179ae00784a3ca3ec3dcb9d7a3c8ae76d8",
-      "overlay": false,
+      "export_sha256": "687e8c09a9aa26c5e27cc154b44a2409701e5d964787a2ed39d42477317ea7d5",
+      "overlay": true,
       "trimmed_imports": [],
-      "extracted_sha256": "4614661d87069cbfcd4a07d6e97eb04882919283509e904b62e18e1ab87ea316",
+      "upstream_sha256": "ed77be90da473ac1f8b9553919f773e8dc7a433214dbd6782c030b40f7db9862",
+      "extracted_sha256": "687e8c09a9aa26c5e27cc154b44a2409701e5d964787a2ed39d42477317ea7d5",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -3007,7 +2882,6 @@
       "source_path": "pipeline/editorial_production_job.py",
       "source_sha256": "e3d5e2d94f71ea2da639e27174ba13242c71c69a9848f0f8f6edff4ae032dea7",
       "symbols": [
-        "AUTHOR_ACTIVE_BUDGET_SCHEMA",
         "CURRENT_CONVERSATION_HOST_MODES",
         "SCHEMA",
         "bind_current_conversation_job",
@@ -4110,7 +3984,7 @@
     {
       "module": "pipeline.evidence_world.signal_view",
       "source_path": "pipeline/evidence_world/signal_view.py",
-      "source_sha256": "d22581936b23cc19316e91867d5f83d4a940db59fea812f662039ddf60690876",
+      "source_sha256": "80f1c7c9326421660314f21360ae58982d2b61588f8c27911f5e91d2264ae1af",
       "symbols": [
         "*",
         "LOCAL_REACTION_PROFILE",
@@ -4118,6 +3992,7 @@
         "PROFILE",
         "_catalog",
         "browse_signals",
+        "chat_peak_overview",
         "defer_chat_wording",
         "request_view"
       ],
@@ -4169,6 +4044,7 @@
         "browse_signals",
         "canonical_json",
         "chat_analysis_rows",
+        "chat_peak_overview",
         "chronological_reaction_hints",
         "clip_preview",
         "configure_clip_preview",
@@ -4188,10 +4064,10 @@
         "request_view",
         "zip_longest"
       ],
-      "export_sha256": "9075a92e5805a6bc3aa3fbbc19936304284751998662a8f203e19e1731b4175f",
+      "export_sha256": "d329a04ab4c380295c51b59e51557113a436cad4b5d3fe8e4b1c02562007281f",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "09ba77cdcad907c31039e98411e6a53607a68da3fa31179d2b7f3c797c89fa63",
+      "extracted_sha256": "fe8e166d21736e9919b661f93f1586de75fd5c7e5e4719fc4dc90fc0b09d93a4",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -4220,92 +4096,47 @@
     {
       "module": "pipeline.evidence_world.summary_hints",
       "source_path": "pipeline/evidence_world/summary_hints.py",
-      "source_sha256": "6556a66eea769759427b7a8a9fc0eb8d9d71291746f20599f4051669a0f2e0ec",
+      "source_sha256": "188b52e8c7c622418ac0223261ed8279da899e992aacb0e7a1a49f607658e374",
       "symbols": [
         "PROFILE",
         "browse_hints",
         "configure",
-        "historical_context_projection",
         "vod_hint_configuration"
       ],
       "selected_symbols": [
         "EvidenceError",
         "PROFILE",
-        "Path",
-        "_HISTORICAL_UNCERTAINTY",
-        "_context_as_of_ms",
-        "_detail",
-        "_fetch",
-        "_fetch_source",
-        "_historical_context",
-        "_live_window_detail",
-        "_vod_window_detail",
-        "annotations",
-        "atomic_json",
         "browse_hints",
-        "canonical_json",
         "configure",
-        "digest",
-        "historical_context_projection",
-        "json",
-        "native_path",
-        "os",
-        "re",
-        "resolve_session",
-        "shutil",
-        "sqlite3",
-        "subprocess",
-        "sys",
         "vod_hint_configuration"
       ],
-      "export_sha256": "ecb36f331158299cdb5b54427389cd9b3214bda251a17c26890c9f7b70a01200",
-      "overlay": false,
+      "export_sha256": "31b23aa3c3fecd1ea99e61c078b85b9047eb2c341cd4bfff2abcdc644379d43f",
+      "overlay": true,
       "trimmed_imports": [],
-      "extracted_sha256": "362285a373996bde07ddf942262bfaddd9ff722a15b5b0870e8696c74b4eddc9",
+      "upstream_sha256": "6556a66eea769759427b7a8a9fc0eb8d9d71291746f20599f4051669a0f2e0ec",
+      "extracted_sha256": "31b23aa3c3fecd1ea99e61c078b85b9047eb2c341cd4bfff2abcdc644379d43f",
       "export_policy": "public-commentary-v1"
     },
     {
       "module": "pipeline.evidence_world.temporal_source",
       "source_path": "pipeline/evidence_world/temporal_source.py",
-      "source_sha256": "a4ebafdcc96dd6530bdaccd84d153c2e774f406ee148b64f5761ee4f2f1db9f7",
+      "source_sha256": "e37c08fc1f6c91646352360f1b9cc935b343d6d42d3c9c458feca24b1361d8ed",
       "symbols": [
-        "_reader",
         "iter_temporal_records",
         "materialize",
-        "read_temporal",
-        "resolve_session"
+        "read_temporal"
       ],
       "selected_symbols": [
-        "AssetBinding",
         "EvidenceError",
-        "Path",
-        "REVISION",
-        "_identity",
-        "_native_fields",
-        "_reader",
-        "_require",
-        "annotations",
-        "atomic_json",
-        "build_lock",
-        "canonical_json",
-        "contextmanager",
-        "digest",
-        "file_hash",
         "iter_temporal_records",
-        "json",
         "materialize",
-        "native_path",
-        "re",
-        "read_temporal",
-        "resolve_session",
-        "shutil",
-        "sqlite3",
-        "subprocess"
+        "read_temporal"
       ],
-      "export_sha256": "2bd59516cb6c332a432ffd96bbe70954ad9b1fe2d486c4bd2286724ac6602a77",
-      "overlay": false,
+      "export_sha256": "b8ef5dede3488580ff5b5854ee7d384f120b930ee71c318bddb7c4e5555da5e8",
+      "overlay": true,
       "trimmed_imports": [],
-      "extracted_sha256": "42e41267e5b879dcd175afc6c4194db49cf6e82c5dea94dab1ba6859247d794b",
+      "upstream_sha256": "a4ebafdcc96dd6530bdaccd84d153c2e774f406ee148b64f5761ee4f2f1db9f7",
+      "extracted_sha256": "b8ef5dede3488580ff5b5854ee7d384f120b930ee71c318bddb7c4e5555da5e8",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -4523,10 +4354,8 @@
       "source_path": "pipeline/live_editorial_source.py",
       "source_sha256": "6027d9c02d8f62f39d51317479f86c6c413ae42ac49784deb840b6b58976aea8",
       "symbols": [
-        "_cues",
         "clock_summary",
         "extract_live_manager_context_texts",
-        "load_live_manager_context",
         "load_live_source_clock",
         "manager_context_path",
         "source_clock_path",
@@ -4535,8 +4364,6 @@
       "selected_symbols": [
         "CONTEXT_POLICY",
         "CONTEXT_PROJECTION",
-        "CONTEXT_SCHEMA",
-        "MAX_GAME_CONTEXT_BYTES",
         "MAX_SOURCE_SRT_BYTES",
         "SCHEMA",
         "TIME_LINE_RE",
@@ -4549,10 +4376,7 @@
         "digest",
         "extract_live_manager_context_texts",
         "file_hash",
-        "hashlib",
         "json",
-        "live_manager_context_projection",
-        "load_live_manager_context",
         "load_live_source_clock",
         "manager_context_path",
         "math",
@@ -4561,124 +4385,52 @@
         "source_clock_path",
         "validate_live_manager_context_projection"
       ],
-      "export_sha256": "ab9b75e3b94b1fc742a062c402b255e93395b02eedaac34ee5fd1d3d89df58d3",
+      "export_sha256": "1de17fbca51cf45d358cac762477c2a889e486f06c872d401de84491cb41e9dc",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "ab9b75e3b94b1fc742a062c402b255e93395b02eedaac34ee5fd1d3d89df58d3",
+      "extracted_sha256": "1de17fbca51cf45d358cac762477c2a889e486f06c872d401de84491cb41e9dc",
       "export_policy": "public-commentary-v1"
     },
     {
       "module": "pipeline.live_family_retention",
       "source_path": "pipeline/live_family_retention.py",
-      "source_sha256": "ec386d31137960d1221e8c677ba99ad3906907242124f4b7b53b721713e59d7b",
+      "source_sha256": "f07c7c3615b8e549834f90a29b480dd7fd469de09b7f297c9555b459d4adeb06",
       "symbols": [
-        "MAX_FILES",
         "ROUTE_SCHEMA",
-        "SCHEMA",
-        "_json",
         "published_report_routes"
       ],
       "selected_symbols": [
-        "MAX_FILES",
-        "MAX_RECEIPT_BYTES",
-        "MAX_REPORTS",
-        "Path",
         "ROUTE_SCHEMA",
-        "SCHEMA",
-        "_check_plan",
-        "_json",
-        "_publication_hot_paths",
-        "_route_reports",
-        "_trusted_path_texts",
-        "_trusted_roots_match",
-        "annotations",
-        "closing",
-        "digest",
-        "hashlib",
-        "json",
-        "native_path",
-        "os",
+        "default_database_path",
         "published_report_routes",
-        "re",
-        "sqlite3",
-        "store"
+        "read_status"
       ],
-      "export_sha256": "8f13f2cb4b3301f20fc58fe04db69a31fd82fae401d7ca0a32687ab7beb03c58",
-      "overlay": false,
-      "trimmed_imports": [
-        {
-          "line": 9,
-          "exported": "from contextlib import closing"
-        },
-        {
-          "line": 13,
-          "exported": "from pathlib import Path"
-        },
-        {
-          "line": 21,
-          "exported": "from .evidence_world.contracts import digest, native_path"
-        }
-      ],
-      "extracted_sha256": "44dbc068f04480854767e04829fa8dfb8b1a078bac1a10146347f0576cd0ae76",
+      "export_sha256": "ef9274e118be0491ca3a6567a83c2ee036c97d5a42004ec400c524b790e182ed",
+      "overlay": true,
+      "trimmed_imports": [],
+      "upstream_sha256": "ec386d31137960d1221e8c677ba99ad3906907242124f4b7b53b721713e59d7b",
+      "extracted_sha256": "ef9274e118be0491ca3a6567a83c2ee036c97d5a42004ec400c524b790e182ed",
       "export_policy": "public-commentary-v1"
     },
     {
       "module": "pipeline.live_original_vod_archive",
       "source_path": "pipeline/live_original_vod_archive.py",
-      "source_sha256": "19a40959b0b6b5e73fe124ebe9cde13f49fc5217b68f193528ef8e30fffc6e5d",
+      "source_sha256": "e33529146240d6a5638bec9780b33bf1e09d1c638b7edd87603ae8d75c106960",
       "symbols": [
-        "ORIGINAL_ARCHIVE_ROW_SQL",
-        "ORIGINAL_ARCHIVE_TABLE_SQL",
-        "OriginalVodUnavailable",
         "_fingerprint",
-        "_path",
         "_physical_identity",
-        "registered_original_binding",
-        "resolve_saved_original",
-        "verify_original_registration",
-        "verify_saved_original_registration"
+        "resolve_saved_original"
       ],
       "selected_symbols": [
-        "ORIGINAL_ARCHIVE_ROW_SQL",
-        "ORIGINAL_ARCHIVE_TABLE_SQL",
-        "OriginalVodUnavailable",
-        "Path",
-        "_SHA",
-        "_VOD_NO",
-        "_checked_file",
         "_fingerprint",
-        "_path",
         "_physical_identity",
-        "_plain",
-        "_reader",
-        "_registered",
-        "_registered_identity_matches",
-        "_reject",
-        "annotations",
-        "datetime",
-        "file_hash",
-        "hashlib",
-        "math",
-        "native_path",
-        "os",
-        "re",
-        "registered_original_binding",
-        "resolve_saved_original",
-        "sqlite3",
-        "subprocess",
-        "time",
-        "verify_original_registration",
-        "verify_saved_original_registration"
+        "resolve_saved_original"
       ],
-      "export_sha256": "6072439eeb66e0ef876f8008bb8e7c3dfe1e2bbe68279fe5c9e3b1a83b1d2588",
-      "overlay": false,
-      "trimmed_imports": [
-        {
-          "line": 26,
-          "exported": "from .vod_search_index import _plain"
-        }
-      ],
-      "extracted_sha256": "8f18204d4d8a8629816d468dc2e6959eb999ee21b114fdbbc991cb5c0f09ae02",
+      "export_sha256": "ea32206d3f067a7fdad2d64db6b53155bb9341c72ad91981fddbd60981a74cf4",
+      "overlay": true,
+      "trimmed_imports": [],
+      "upstream_sha256": "19a40959b0b6b5e73fe124ebe9cde13f49fc5217b68f193528ef8e30fffc6e5d",
+      "extracted_sha256": "ea32206d3f067a7fdad2d64db6b53155bb9341c72ad91981fddbd60981a74cf4",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -4709,88 +4461,27 @@
       "export_sha256": "24ad9f93a3f2c07513bb617f103d1600c8f46c811c99d18b357f2d1e99cf5e99",
       "overlay": true,
       "trimmed_imports": [],
-      "upstream_sha256": "3ea5133a653188d5b6c887734aa274617913caa25d04b938969fffab4023739c",
+      "upstream_sha256": "60bad875c1f3024dade6c71f4c5137bc177a400524ab972ba1b9f0697d4cfe8e",
       "extracted_sha256": "24ad9f93a3f2c07513bb617f103d1600c8f46c811c99d18b357f2d1e99cf5e99",
       "export_policy": "public-commentary-v1"
     },
     {
       "module": "pipeline.live_vod_finalize",
       "source_path": "pipeline/live_vod_finalize.py",
-      "source_sha256": "e1fcebfa2cfc1f8193fb98a99507ee25cb57ad400ef32dafec53e7ee08b1f333",
+      "source_sha256": "041945e31a39b6e348cceca6f798ef32f8dcc3e6a0a20776c88d762fa3a73c0f",
       "symbols": [
-        "live_vod_codex_author_pin",
-        "verified_live_transcript"
+        "live_vod_codex_author_pin"
       ],
       "selected_symbols": [
-        "DEFAULT_SUMMARY_VERSION",
-        "FULL_AUTHOR_PIPELINES",
         "LIVE_VOD_CODEX_PIN_SCOPE",
-        "POLICY",
-        "Path",
-        "SUMMARY_VERSIONS",
-        "SummaryControlUnavailable",
-        "_AUTHOR_PIN_OWNER",
-        "_LIVE_VOD_CODEX_PIN",
-        "_LiveVODCodexAuthorPin",
-        "_QUEUED_GENERATION",
-        "_QUEUED_GENERATION_FIELDS",
-        "_QueuedSummaryGeneration",
-        "_STANDING_CODEX_APPROVALS",
-        "_approved_summary_intent",
-        "_codex_expiry",
-        "_codex_resume_grant",
-        "_cues",
-        "_current_codex_approval",
-        "_held_comparison_parent",
-        "_open_summary_control",
-        "_queued_summary_from_config",
-        "_queued_summary_generation",
-        "_queued_summary_job",
-        "_reapproved_summary_matches",
-        "_replay_qualified_handover_end",
-        "_standing_codex_approval",
-        "_summary_choice",
-        "_summary_consent",
-        "_verified_candidate_live_transcript",
-        "annotations",
-        "archive_folder",
-        "check_broadcast_stop_markers",
-        "check_dispatch",
-        "check_summary_exclusion",
-        "check_summary_stop",
-        "closing",
-        "dataclass",
-        "datetime",
-        "errno",
-        "guard",
-        "hashlib",
-        "json",
-        "live_vod_codex_author_pin",
-        "local_file",
-        "os",
-        "re",
-        "read_broadcast_stop_marker",
-        "sha",
-        "sqlite3",
-        "stat",
-        "time",
-        "timedelta",
-        "timezone",
-        "verified_live_transcript"
+        "_check_standalone",
+        "live_vod_codex_author_pin"
       ],
-      "export_sha256": "a5441993eab3d70f96cfbf611d1da85fae0f1edd46e47c24aba8aeeea8b0372c",
-      "overlay": false,
-      "trimmed_imports": [
-        {
-          "line": 8,
-          "exported": "from contextlib import closing"
-        },
-        {
-          "line": 23,
-          "exported": "from .config import FULL_AUTHOR_PIPELINES"
-        }
-      ],
-      "extracted_sha256": "accc775c70c98a07e1e49f981cea005ec0eb98b9e66d653bfe68db3887e37025",
+      "export_sha256": "851f3d32f52cf7c9766a1d0ed532dde1e251904fd0bdf2d58c31f09d179ce62c",
+      "overlay": true,
+      "trimmed_imports": [],
+      "upstream_sha256": "045404d56c0f057c355f5e4a827ec0bd1e8e68078e90210ec76e2649e9c444ab",
+      "extracted_sha256": "851f3d32f52cf7c9766a1d0ed532dde1e251904fd0bdf2d58c31f09d179ce62c",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -4799,71 +4490,20 @@
       "source_sha256": "4526834f93f7119caf368529e917206ead538862b32ad2bd9c90b04649e28644",
       "symbols": [
         "CLOCK_PROOF_VERSION",
-        "hls_window",
-        "local_file",
-        "repair",
-        "sha"
+        "hls_window"
       ],
       "selected_symbols": [
         "ANCHOR_MARGIN_SEC",
         "CLOCK_PROOF_VERSION",
-        "EvidenceError",
-        "HTTPError",
-        "MediaToolError",
-        "Path",
-        "ReportPlaybackService",
-        "URLError",
-        "VodLookupUnavailable",
         "_PendingPlaylist",
-        "_hls_origin",
-        "_metadata_failure_type",
-        "_playback_unavailable",
-        "_remote_input_args",
-        "_tool_paths",
         "annotations",
-        "closing",
-        "failure_result",
-        "hashlib",
         "hls_window",
-        "json",
-        "local_file",
-        "locate_anchor",
-        "math",
-        "np",
-        "os",
-        "pcm",
-        "public_vod_metadata",
-        "re",
-        "read_terminal_hls_metadata",
-        "repair",
-        "requests",
-        "resolve_chzzk_source",
-        "resolve_session",
-        "run_ffmpeg",
-        "same_chzzk_source",
-        "select_anchors",
-        "sha",
-        "socket",
-        "sqlite3",
-        "subprocess",
-        "urljoin",
-        "urlsplit",
-        "verify_live_vod",
-        "wave"
+        "math"
       ],
-      "export_sha256": "1404103677aeb81de71810755194ddce63b6badc38c5dbeb1cd6da4561d8d4f0",
+      "export_sha256": "8321bebaf70ccba672864587aa087190f15d86d5db1bb219a0d37a73fecfbdb4",
       "overlay": false,
-      "trimmed_imports": [
-        {
-          "line": 9,
-          "exported": "from contextlib import closing"
-        },
-        {
-          "line": 14,
-          "exported": "from pathlib import Path"
-        }
-      ],
-      "extracted_sha256": "a9643fb99d4f718ac7aefe856fbe0d98b74c93c0b25e05517bb16e6d16b05e7b",
+      "trimmed_imports": [],
+      "extracted_sha256": "c365b2663c485abc95693fa8bd846cc52d83c3310a42f4dab785090a29ac6115",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -4937,50 +4577,6 @@
       "export_policy": "public-commentary-v1"
     },
     {
-      "module": "pipeline.local_install",
-      "source_path": "pipeline/local_install.py",
-      "source_sha256": "55717397d8fdfcc515f80dc6d85a1cb321e68a19e04c0dffbb691a208b3b2b0e",
-      "symbols": [
-        "installation"
-      ],
-      "selected_symbols": [
-        "MARKER",
-        "Path",
-        "SCHEMA",
-        "annotations",
-        "installation",
-        "json",
-        "os",
-        "plain_root",
-        "re"
-      ],
-      "export_sha256": "9c0cd59a151a5505d551d209c0db11a9ad6a0d4e63c24b8564b416d51abdabb6",
-      "overlay": false,
-      "trimmed_imports": [],
-      "extracted_sha256": "9c0cd59a151a5505d551d209c0db11a9ad6a0d4e63c24b8564b416d51abdabb6",
-      "export_policy": "public-commentary-v1"
-    },
-    {
-      "module": "pipeline.loki_skill_queue",
-      "source_path": "pipeline/loki_skill_queue.py",
-      "source_sha256": "8990eeaffb9acbaf294135771a3b122c2cbd9125659d77809c079e42acd51671",
-      "symbols": [
-        "validated_writer_budget"
-      ],
-      "selected_symbols": [
-        "SETTLED_ORDINARY_ROLLOUT_INPUT_LIMIT",
-        "_validate_budget",
-        "annotations",
-        "automatic_author_budget",
-        "validated_writer_budget"
-      ],
-      "export_sha256": "44afe5abf32fd77ef9dd199ebbb5f43923087c6575406739cda1e8d6f48cf80e",
-      "overlay": false,
-      "trimmed_imports": [],
-      "extracted_sha256": "44afe5abf32fd77ef9dd199ebbb5f43923087c6575406739cda1e8d6f48cf80e",
-      "export_policy": "public-commentary-v1"
-    },
-    {
       "module": "pipeline.loki_version_policy",
       "source_path": "pipeline/loki_version_policy.py",
       "source_sha256": "98bb8a9342552e817bedaa98833a819a9d897358750cec3cbd985e29121d8442",
@@ -5015,75 +4611,6 @@
       "overlay": false,
       "trimmed_imports": [],
       "extracted_sha256": "884940719a4c9fc02e72aefe5aba71b1aa3551a7872f48c017e53237ea2307dd",
-      "export_policy": "public-commentary-v1"
-    },
-    {
-      "module": "pipeline.loom",
-      "source_path": "pipeline/loom/__init__.py",
-      "source_sha256": "e2910a0712f6cb1eff528cc231a829bf991f3acb9234fb096618c1598aef7014",
-      "symbols": [
-        "*"
-      ],
-      "selected_symbols": [],
-      "export_sha256": "e2910a0712f6cb1eff528cc231a829bf991f3acb9234fb096618c1598aef7014",
-      "overlay": false,
-      "trimmed_imports": [],
-      "extracted_sha256": "e2910a0712f6cb1eff528cc231a829bf991f3acb9234fb096618c1598aef7014",
-      "export_policy": "public-commentary-v1"
-    },
-    {
-      "module": "pipeline.loom.linux_owner",
-      "source_path": "pipeline/loom/linux_owner.py",
-      "source_sha256": "97d1bc56227bc27b9bcdbf5ff0a7bb98959d5792450714c9907caf0e71c02a70",
-      "symbols": [
-        "DATA",
-        "is_linux_owner"
-      ],
-      "selected_symbols": [
-        "DATA",
-        "Path",
-        "ROLE_ENV",
-        "SOURCE",
-        "annotations",
-        "is_linux_owner",
-        "os",
-        "sys"
-      ],
-      "export_sha256": "e0e109c594d309b5472783addc4ccf073334de6bc6c253592d44cb12876576d4",
-      "overlay": false,
-      "trimmed_imports": [
-        {
-          "line": 9,
-          "exported": "from pathlib import Path"
-        }
-      ],
-      "extracted_sha256": "e0e109c594d309b5472783addc4ccf073334de6bc6c253592d44cb12876576d4",
-      "export_policy": "public-commentary-v1"
-    },
-    {
-      "module": "pipeline.maintenance_status_file",
-      "source_path": "pipeline/maintenance_status_file.py",
-      "source_sha256": "eb0b5aeca3a537df1604512e90611a3d8dcc1f529ec7fbbe14ebc210ec4a6adf",
-      "symbols": [
-        "_open_windows_reader"
-      ],
-      "selected_symbols": [
-        "_GENERIC_READ",
-        "_INVALID_HANDLE",
-        "_OPEN_EXISTING",
-        "_SHARE_READ_WRITE_DELETE",
-        "_kernel32",
-        "_open_windows",
-        "_open_windows_reader",
-        "cache",
-        "ctypes",
-        "os",
-        "wintypes"
-      ],
-      "export_sha256": "0fc002bfa81be8557492d79a43c4c30bf6a8d0843835c63dcf45fa5dadd35c06",
-      "overlay": false,
-      "trimmed_imports": [],
-      "extracted_sha256": "0fc002bfa81be8557492d79a43c4c30bf6a8d0843835c63dcf45fa5dadd35c06",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -5152,8 +4679,7 @@
         "preview_window",
         "read_chzzk_preview_frames",
         "resolve_chzzk_preview_catalog",
-        "resolve_chzzk_source",
-        "same_chzzk_source"
+        "resolve_chzzk_source"
       ],
       "selected_symbols": [
         "Any",
@@ -5176,14 +4702,13 @@
         "requests",
         "resolve_chzzk_preview_catalog",
         "resolve_chzzk_source",
-        "same_chzzk_source",
         "time",
         "urlsplit"
       ],
-      "export_sha256": "923b857d52e17b39b9a1f39f612b0e1fb804b4e3928fc04bbfa6c4c202192a4c",
+      "export_sha256": "1aba115ca0b5a0493b557c2147abdf95cf214142db1e1aedebe4e980e69821b4",
       "overlay": false,
       "trimmed_imports": [],
-      "extracted_sha256": "bd03107184e00fe3d95445b4686b5fc3cf12701cb39a251327f6d9e67492ef65",
+      "extracted_sha256": "367cc766e320d9e8f3577de67814e0bf60301201293347043821befdf0ac0db3",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -5231,7 +4756,6 @@
         "_artifact_rows",
         "_extract_frames",
         "_probe_duration",
-        "_remote_input_args",
         "_run",
         "_sha256",
         "_tool_paths",
@@ -7622,7 +7146,7 @@
     {
       "module": "pipeline.summary.report_generation",
       "source_path": "pipeline/summary/report_generation.py",
-      "source_sha256": "39fe469ee2e1dee10dfc9aabbc429b443ab643fc4c653f08d2833da6de563718",
+      "source_sha256": "103f30bc27c51496b22833c5a88850230d5b5e4ed4de9f15ea04933835ca8eb0",
       "symbols": [
         "_viewer_clip_window_provenance",
         "generate_reports"
@@ -7686,7 +7210,7 @@
         "timezone",
         "vod_report_run_id"
       ],
-      "export_sha256": "a3edc21f408354f912e2b7fc4904025fe42578583dc187b3cc2b01ba11a130bb",
+      "export_sha256": "66c0193184c3203e1504c9c79747b5786117d728041e60d21c06c5e23fceb207",
       "overlay": false,
       "trimmed_imports": [
         {
@@ -7702,7 +7226,7 @@
           "exported": "from .payload import _MERGE_PROMPT_PATH"
         }
       ],
-      "extracted_sha256": "b772e75c898621dc803d120d36c8a8f60ec24a54df33694a96aff17d59172cc2",
+      "extracted_sha256": "9674729f2316dd464f8a09d4ff9dc14eedb6b88af6120b973fc770346b3d64bf",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -8194,6 +7718,7 @@
         "build_timeline_comment_context",
         "classify_comment_lane",
         "cluster_timeline_anchors",
+        "coverage_bands_for_seconds",
         "extract_anchors_from_comment_text",
         "format_private_anchor_prompt_section",
         "timecode_to_seconds"
@@ -8204,6 +7729,7 @@
         "DEFAULT_CLUSTER_WINDOW_SEC",
         "HIGHLIGHT_HINT",
         "Iterable",
+        "Optional",
         "TIMELINE_COMMENT_CONTEXT_SCHEMA",
         "TimelineAnchor",
         "_HIGHLIGHT_HINT_RE",
@@ -8222,6 +7748,7 @@
         "build_timeline_comment_context",
         "classify_comment_lane",
         "cluster_timeline_anchors",
+        "coverage_bands_for_seconds",
         "dataclass",
         "extract_anchors_from_comment_text",
         "format_private_anchor_prompt_section",
@@ -8236,15 +7763,10 @@
         "spread_timeline_anchors",
         "timecode_to_seconds"
       ],
-      "export_sha256": "bf9203c3e8fb7d277034063707031355ae3fceb1fc6eca14548ad65f3ff02824",
+      "export_sha256": "9c918658d20578e041d9b73b0dc898f9986a44d34c896d11dcbcde643f73bb2b",
       "overlay": false,
-      "trimmed_imports": [
-        {
-          "line": 17,
-          "exported": "from typing import Any, Iterable"
-        }
-      ],
-      "extracted_sha256": "bf9203c3e8fb7d277034063707031355ae3fceb1fc6eca14548ad65f3ff02824",
+      "trimmed_imports": [],
+      "extracted_sha256": "9c918658d20578e041d9b73b0dc898f9986a44d34c896d11dcbcde643f73bb2b",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -8252,11 +7774,15 @@
       "source_path": "pipeline/timeline_comment_collector.py",
       "source_sha256": "0d154fa585f797298f09ffa116d81f2fddf57d7c4e11694f6c94024c3c863f0a",
       "symbols": [
+        "_bundle_to_json",
         "build_private_comment_semantic_context",
         "build_private_timeline_anchors_for_bundle",
         "default_source_url",
+        "extract_timecodes",
         "format_timeline_comment_bundle_for_prompt",
-        "load_timeline_comment_bundle"
+        "load_timeline_comment_bundle",
+        "select_timeline_comments_with_learning",
+        "timecode_to_seconds"
       ],
       "selected_symbols": [
         "Any",
@@ -8266,25 +7792,50 @@
         "CAP_PROMPT_CHARS",
         "CHAPTER_TIMETABLE",
         "DEFAULT_CACHE_TTL_HOURS",
+        "DEFAULT_MAX_CANDIDATES",
+        "DEFAULT_MAX_SELECTED",
+        "DEFAULT_MIN_SCORE",
+        "DEFAULT_MIN_TIMECODES",
         "HIGHLIGHT_HINT",
+        "LIKE_SCORE_CAP",
+        "LIKE_SCORE_WEIGHT",
         "MAX_PRIVATE_SEMANTIC_SOURCE_BYTES",
         "Optional",
         "Path",
+        "REPLY_SCORE_CAP",
+        "REPLY_SCORE_WEIGHT",
         "TRANSIENT_FETCH_STATUSES",
         "TimelineAnchor",
         "TimelineComment",
         "TimelineCommentBundle",
+        "_COUNT_TOKEN_RE",
+        "_GENERATED_SUMMARY_COMMENT_RE",
         "_TIMECODE_RE",
+        "_TIMELINE_HINT_RE",
         "_anchor_from_json",
         "_bundle_from_json",
+        "_bundle_to_json",
         "_cache_path",
+        "_candidate_learning_row",
+        "_count_bucket",
+        "_count_from_text",
+        "_density_bucket",
+        "_generated_summary_comment_skip_reason",
+        "_length_bucket",
+        "_near_duplicate_timetable",
         "_normalize_comment_text",
+        "_parse_count",
         "_private_prompt_comment_body",
+        "_score_bucket",
+        "_score_comment",
+        "_score_component_names",
         "annotations",
+        "asdict",
         "build_private_comment_semantic_context",
         "build_private_timeline_anchors_for_bundle",
         "classify_comment_lane",
         "cluster_timeline_anchors",
+        "coverage_bands_for_seconds",
         "dataclass",
         "datetime",
         "default_source_url",
@@ -8298,24 +7849,17 @@
         "load_timeline_comment_bundle",
         "logger",
         "logging",
+        "math",
         "os",
         "re",
+        "select_timeline_comments_with_learning",
         "timecode_to_seconds",
         "timezone"
       ],
-      "export_sha256": "23d53c286ab8c0cbccff4bf218313d4c419debf6d5434125c1053e7637140aa4",
+      "export_sha256": "b674d6f760444910089f8fdd429322b192830cabfe177d261d4591b1f50e3b4e",
       "overlay": false,
-      "trimmed_imports": [
-        {
-          "line": 20,
-          "exported": "from dataclasses import dataclass, field"
-        },
-        {
-          "line": 28,
-          "exported": "from .timeline_comment_anchors import CHAPTER_TIMETABLE, HIGHLIGHT_HINT, TimelineAnchor, classify_comment_lane, cluster_timeline_anchors, extract_anchors_from_comment_text, format_private_anchor_prompt_section, timecode_to_seconds"
-        }
-      ],
-      "extracted_sha256": "1cc788629dc269e81c34009e355b96bb7af05e4d16693e90163fddff5b9ea6d5",
+      "trimmed_imports": [],
+      "extracted_sha256": "5b95b9ed210e0345483be8afefe75bca0990dda9af668218a7d6a14f90d87a66",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -8586,23 +8130,6 @@
       "export_policy": "public-commentary-v1"
     },
     {
-      "module": "pipeline.vod.outline",
-      "source_path": "pipeline/vod/outline.py",
-      "source_sha256": "98ea4fcd9e4ca79327defc1ad1354f87ccc7d408cece36f40581973008526fc6",
-      "symbols": [
-        "automatic_author_budget"
-      ],
-      "selected_symbols": [
-        "annotations",
-        "automatic_author_budget"
-      ],
-      "export_sha256": "3909f6d2dfdcc0e37e25a34aab7cbb881bc24003c4bf2c1673db7c594b9605bc",
-      "overlay": false,
-      "trimmed_imports": [],
-      "extracted_sha256": "3909f6d2dfdcc0e37e25a34aab7cbb881bc24003c4bf2c1673db7c594b9605bc",
-      "export_policy": "public-commentary-v1"
-    },
-    {
       "module": "pipeline.vod.process",
       "source_path": "pipeline/vod/process.py",
       "source_sha256": "033d206873521d88683417d1d61fb2e0c5dbbac83903d4135fc5a905bb85d717",
@@ -8617,7 +8144,7 @@
       "export_sha256": "cc0877334dc22bf170b12ef3c2cc380a08b37b033ca78140153a1bb1c46bca3f",
       "overlay": true,
       "trimmed_imports": [],
-      "upstream_sha256": "02ea8e2e31852bb174b2e49ec2b6aa4c1801d51b4457881d5d8411f69d4c72c9",
+      "upstream_sha256": "f21588b24fdcac2ba87bad7f2196f14f3e14d48dbbd9c3ccd8670bf9407e28cf",
       "extracted_sha256": "cc0877334dc22bf170b12ef3c2cc380a08b37b033ca78140153a1bb1c46bca3f",
       "export_policy": "public-commentary-v1"
     },
@@ -8674,7 +8201,6 @@
       "source_path": "pipeline/vod_search_index.py",
       "source_sha256": "78075e6953b3716681f79d1c6caaf8cc250715da86054f5c2e11af8744396955",
       "symbols": [
-        "*",
         "_plain",
         "_resolve",
         "_roots",
@@ -8698,8 +8224,6 @@
         "_REGISTERED_CATALOG_CACHE",
         "_REGISTERED_CATALOG_LOCK",
         "_ROOTS",
-        "_admit_row",
-        "_canonical_map",
         "_capture",
         "_check_schema",
         "_connect",
@@ -8710,7 +8234,6 @@
         "_ref",
         "_registered_catalog_metadata",
         "_registration_binding",
-        "_relocation_snapshot",
         "_report_file_revision",
         "_resolve",
         "_roots",
@@ -8721,19 +8244,12 @@
         "initialize_index",
         "islice",
         "json",
-        "list_admitted_reports",
         "list_registered_reports",
         "os",
-        "query_summary_local_vector_index",
-        "query_text_vectors",
         "quote",
         "re",
         "read_status",
-        "read_statuses",
         "register_report",
-        "registration_relocation_snapshot",
-        "relocate_report_registration",
-        "search_words",
         "sqlite3",
         "stat",
         "tempfile",
@@ -8742,10 +8258,15 @@
         "validate_summary_local_vector_index",
         "write_status"
       ],
-      "export_sha256": "c0cfeb5b5929886b8e732a9ecce414e24dbef09bec924c76f03f52d00f596385",
+      "export_sha256": "f4d8d1dc3966e84aec045de5241c04876484ea314cfdad0d78ec01309c11deba",
       "overlay": false,
-      "trimmed_imports": [],
-      "extracted_sha256": "8dce1c519aee58b46dbb04961534108626ccbd8f1f60a5fbdabe23174e776189",
+      "trimmed_imports": [
+        {
+          "line": 25,
+          "exported": "from .summary_local_vector_index import EMBEDDING_MODEL, EMBEDDING_REVISION, validate_summary_local_vector_index"
+        }
+      ],
+      "extracted_sha256": "2cf419357d4990ccad52608536c833037bfa621707765e87c3dc1d927001052e",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -9047,42 +8568,6 @@
       "export_policy": "public-commentary-v1"
     },
     {
-      "module": "scripts.admin.live_monitor_vod",
-      "source_path": "scripts/admin/live_monitor_vod.py",
-      "source_sha256": "1c625626c170b70b22c25a1d69658041d18f31742b5ccdf71b57e9ddd7a76001",
-      "symbols": [
-        "VodLookupUnavailable",
-        "public_vod_metadata",
-        "verify_live_vod"
-      ],
-      "selected_symbols": [
-        "HTTPError",
-        "HTTPRedirectHandler",
-        "Request",
-        "URLError",
-        "VodIdentityMismatch",
-        "VodLookupUnavailable",
-        "_KST",
-        "_NoRedirect",
-        "_OPENER",
-        "_VIDEO_NO",
-        "annotations",
-        "build_opener",
-        "datetime",
-        "json",
-        "public_vod_metadata",
-        "re",
-        "timedelta",
-        "timezone",
-        "verify_live_vod"
-      ],
-      "export_sha256": "b34306933850bfe3b71f9fced5aa00fbff71b03481a5479ccd93511ce17bf0e4",
-      "overlay": false,
-      "trimmed_imports": [],
-      "extracted_sha256": "038a7c48a47f3d23fd6c3c0ae2d97fddf09b0200cf667062b2d6054039c1ac14",
-      "export_policy": "public-commentary-v1"
-    },
-    {
       "module": "scripts.admin.manager_outline",
       "source_path": "scripts/admin/manager_outline.py",
       "source_sha256": "3d58bfbdbf043fe48a6ac80a6c1a46a5fa8f1098329a0ac7efd143abf2794b05",
@@ -9094,6 +8579,7 @@
         "_merge_virtual_markdown",
         "_rebind_editorial_packet_broadcast_map",
         "_validate_editorial_packet_edit",
+        "compact_editorial_edit_packet",
         "manager_outline_edit_revision"
       ],
       "selected_symbols": [
@@ -9107,6 +8593,7 @@
         "_validate_editorial_packet_edit",
         "_validate_editorial_review_projection",
         "broadcast_map_identity_hash",
+        "compact_editorial_edit_packet",
         "copy",
         "hashlib",
         "json",
@@ -9117,7 +8604,7 @@
         "validate_qg1_preview_payload",
         "validate_structured_manager_outline"
       ],
-      "export_sha256": "bad28e87b793db7ee8378d9ace547b60cab21f886790c6678129f07f3a468380",
+      "export_sha256": "769fbe2172e506d4ed54790dc5cea495ea6db839b0c0ebe24a4439da205e9c26",
       "overlay": false,
       "trimmed_imports": [
         {
@@ -9133,99 +8620,7 @@
           "exported": "from pipeline.summary.render import _strip_editorial_review_markdown, _validate_editorial_review_projection"
         }
       ],
-      "extracted_sha256": "f1da32f1399cb164ba043ed513ac6e3554b11d22c9202f5002c79895303cc936",
-      "export_policy": "public-commentary-v1"
-    },
-    {
-      "module": "scripts.admin.report_archive_playback",
-      "source_path": "scripts/admin/report_archive_playback.py",
-      "source_sha256": "9f332b0674d83f51b9fc6c971d375545a041fdf1e59729fa091166d60e1c6415",
-      "symbols": [
-        "index_archived_transport",
-        "inspect_archived_mp4"
-      ],
-      "selected_symbols": [
-        "BinaryIO",
-        "Path",
-        "_DURATION_TOLERANCE_SECONDS",
-        "_MAX_PES_HEADER_PACKETS",
-        "_MAX_SEGMENT_BYTES",
-        "_MAX_SEGMENT_SECONDS",
-        "_NAL_START",
-        "_PACKET_SIZE",
-        "_START_TOLERANCE_SECONDS",
-        "_TARGET_SEGMENT_SECONDS",
-        "_checked_segment",
-        "_payload_offset",
-        "_probe",
-        "_program_tables",
-        "_starts_with_avc_keyframe",
-        "_table",
-        "annotations",
-        "index_archived_transport",
-        "inspect_archived_mp4",
-        "json",
-        "math",
-        "os",
-        "re",
-        "stat",
-        "subprocess",
-        "time"
-      ],
-      "export_sha256": "918ffa0b1f57c36c7c4deb9983bc55d27bd57414215665e74d85ef35ec1f8548",
-      "overlay": false,
-      "trimmed_imports": [],
-      "extracted_sha256": "918ffa0b1f57c36c7c4deb9983bc55d27bd57414215665e74d85ef35ec1f8548",
-      "export_policy": "public-commentary-v1"
-    },
-    {
-      "module": "scripts.admin.report_playback",
-      "source_path": "scripts/admin/report_playback.py",
-      "source_sha256": "2fdae5687112a8dd572099ec9af2824f74f844386f276fa30e230546a2b2912c",
-      "symbols": [
-        "ReportPlaybackService",
-        "read_terminal_hls_metadata"
-      ],
-      "selected_symbols": [
-        "ARCHIVE_BYTE_RANGE",
-        "ARCHIVE_INDEX_BUDGET_SEC",
-        "ARCHIVE_MP4_RANGE_LIMIT",
-        "ArchivedPlayback",
-        "ArchivedRangeUnavailable",
-        "AuthenticationRequired",
-        "HTTPStatus",
-        "NetworkManager",
-        "Path",
-        "PlaybackBinary",
-        "ReportPlaybackService",
-        "SESSION_ID_PATTERN",
-        "SESSION_TTL_SEC",
-        "VIDEO_NO_PATTERN",
-        "_index_archived_original",
-        "_load_m3u8_media_snapshot",
-        "_resolve_m3u8_child_url",
-        "annotations",
-        "dataclass",
-        "datetime",
-        "hashlib",
-        "json",
-        "lru_cache",
-        "math",
-        "os",
-        "re",
-        "read_terminal_hls_metadata",
-        "requests",
-        "secrets",
-        "sqlite3",
-        "subprocess",
-        "threading",
-        "time",
-        "urlparse"
-      ],
-      "export_sha256": "f77ff0d547379eba058e1dc85f8a0d0228a93b62d8e14352fdb3737a92529bf3",
-      "overlay": false,
-      "trimmed_imports": [],
-      "extracted_sha256": "c4d20e977dfaebec5a56c4e02e82a3c637c918654690b06df452eb68bd90e8b8",
+      "extracted_sha256": "497673902ae63b47db55edc0f88e1240156bc66fb56088054e6ec56d9223013a",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -9602,15 +8997,19 @@
     {
       "source_path": "scripts/admin/static/report_distribution.js",
       "source_sha256": "134a91c475e3a67ef343905b45c13f59967f189ef19d48a59fe4306d8683946b",
-      "export_sha256": "134a91c475e3a67ef343905b45c13f59967f189ef19d48a59fe4306d8683946b"
+      "export_sha256": "c6a4e23a27c7af4a5f8753605b17ad2ade9aca5de1c01a82cd08d31cc44c7b6b",
+      "asset_overlay": true,
+      "raw_source_sha256": "134a91c475e3a67ef343905b45c13f59967f189ef19d48a59fe4306d8683946b",
+      "overlay_sha256": "c6a4e23a27c7af4a5f8753605b17ad2ade9aca5de1c01a82cd08d31cc44c7b6b",
+      "extracted_sha256": "134a91c475e3a67ef343905b45c13f59967f189ef19d48a59fe4306d8683946b"
     },
     {
       "source_path": "scripts/admin/static/report_lifecycle.js",
       "source_sha256": "d5e9562902d24b49bb806e8a5a49ce177aaf09c200ceca08a0b5df17dd71ba65",
-      "export_sha256": "600b5c765acc2872356e1303c898ed9ec0ebf820bb1e2874e983d2a6a9dce805",
+      "export_sha256": "fe5e0310ab1140b6b777e1e7295fd6da64655b63b2dbb3d1b6d96c4d75d32daa",
       "asset_overlay": true,
       "raw_source_sha256": "d5e9562902d24b49bb806e8a5a49ce177aaf09c200ceca08a0b5df17dd71ba65",
-      "overlay_sha256": "600b5c765acc2872356e1303c898ed9ec0ebf820bb1e2874e983d2a6a9dce805",
+      "overlay_sha256": "fe5e0310ab1140b6b777e1e7295fd6da64655b63b2dbb3d1b6d96c4d75d32daa",
       "extracted_sha256": "d5e9562902d24b49bb806e8a5a49ce177aaf09c200ceca08a0b5df17dd71ba65"
     },
     {
@@ -9640,12 +9039,18 @@
     {
       "source_path": "scripts/admin/static/report_review_panels.js",
       "source_sha256": "c224b6e4ef17b9bb1ef0b0914c241482f3fce2be7705e8217732822a297b2834",
-      "export_sha256": "c224b6e4ef17b9bb1ef0b0914c241482f3fce2be7705e8217732822a297b2834"
+      "export_sha256": "04a74f7761c9e7b8256ec633c43aea4f4dec8844cd325bf87ffe3fa2985cffbd",
+      "asset_overlay": true,
+      "raw_source_sha256": "c224b6e4ef17b9bb1ef0b0914c241482f3fce2be7705e8217732822a297b2834",
+      "overlay_sha256": "04a74f7761c9e7b8256ec633c43aea4f4dec8844cd325bf87ffe3fa2985cffbd",
+      "extracted_sha256": "c224b6e4ef17b9bb1ef0b0914c241482f3fce2be7705e8217732822a297b2834"
     },
     {
       "source_path": "scripts/admin/static/report_scene_cockpit.js",
       "source_sha256": "15c07aaccfd08c6998b4442d729acd56a2cd555f7b6b597a03418c5123d4a4cb",
-      "export_sha256": "15c07aaccfd08c6998b4442d729acd56a2cd555f7b6b597a03418c5123d4a4cb"
+      "export_sha256": "8062080af20f85dce94de0f2d8d1c3d052039660face9f8f34a480ec4b105744",
+      "extracted_sha256": "15c07aaccfd08c6998b4442d729acd56a2cd555f7b6b597a03418c5123d4a4cb",
+      "export_policy": "public-commentary-v1"
     },
     {
       "source_path": "scripts/admin/static/report_signal_timeline.js",
@@ -9922,10 +9327,10 @@
     },
     {
       "source_path": "loki.py",
-      "source_sha256": "5dcbb49c6bf5e079fa249ac9fed676656201c6c2d36ffe7e06f2207efb7b301d",
-      "export_sha256": "1ba5e431ee438246bf61093d84026ff9234c61ba1210a0c224421e9f9dc52655",
+      "source_sha256": "d0e1eca84ba77149608effa9678dbae64d87703ecec5bc019bec6108f2a23be0",
+      "export_sha256": "ca81182010baab9a9d9e11746ad206d3f16aa1e5bc691679fb540e081546cd49",
       "origin": "release_support",
-      "extracted_sha256": "5dcbb49c6bf5e079fa249ac9fed676656201c6c2d36ffe7e06f2207efb7b301d",
+      "extracted_sha256": "d0e1eca84ba77149608effa9678dbae64d87703ecec5bc019bec6108f2a23be0",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -9944,10 +9349,10 @@
     },
     {
       "source_path": "install.py",
-      "source_sha256": "f81d458bd7566574d4fb2feae2a9f531ea44ad06702ce5c68f1b1637726296ba",
-      "export_sha256": "98903fc79f8576cd17a7bb60052e8cb0f2a928ab7ec8d6d0399aedd11e36db9a",
+      "source_sha256": "ece8c14b42daae13d078ce1119fae87363f12078b778177e5ca27477c961eed6",
+      "export_sha256": "9d22e0e1223474cef326e9666e0dcdbb8ab83375bbd324882931d9203c18f8fd",
       "origin": "release_support",
-      "extracted_sha256": "f81d458bd7566574d4fb2feae2a9f531ea44ad06702ce5c68f1b1637726296ba",
+      "extracted_sha256": "ece8c14b42daae13d078ce1119fae87363f12078b778177e5ca27477c961eed6",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -9992,34 +9397,34 @@
     },
     {
       "source_path": "media_selftest.py",
-      "source_sha256": "f87d727970c30533f39e64bfcaa42356ef6dd6b339c1636670e087f9876ca164",
-      "export_sha256": "e91fa663fe7e88cf9607c9a53cfdf5a5a3643603b7fddeb35508953c49e0fec6",
+      "source_sha256": "d8fc32488d0a474b00ba4943ac0f9ef8a05cb002f72fbc18fd0e6930c8adf6f7",
+      "export_sha256": "e163eb5e36c77fd415095c2d4dd87fdd2e7df3d747498df1c0e8d7d5af23397c",
       "origin": "release_support",
-      "extracted_sha256": "f87d727970c30533f39e64bfcaa42356ef6dd6b339c1636670e087f9876ca164",
+      "extracted_sha256": "d8fc32488d0a474b00ba4943ac0f9ef8a05cb002f72fbc18fd0e6930c8adf6f7",
       "export_policy": "public-commentary-v1"
     },
     {
       "source_path": "review.py",
-      "source_sha256": "f8a8e3fef73b45b94d50906caf9ae14c52ad4bef4978e375bbbca3c49e92dd78",
-      "export_sha256": "f8a8e3fef73b45b94d50906caf9ae14c52ad4bef4978e375bbbca3c49e92dd78",
+      "source_sha256": "1ab61bd937701f7b3c5baf01183547fdd434898858d17d4a2b1e797adb6f9b60",
+      "export_sha256": "1ab61bd937701f7b3c5baf01183547fdd434898858d17d4a2b1e797adb6f9b60",
       "origin": "release_support",
-      "extracted_sha256": "f8a8e3fef73b45b94d50906caf9ae14c52ad4bef4978e375bbbca3c49e92dd78",
+      "extracted_sha256": "1ab61bd937701f7b3c5baf01183547fdd434898858d17d4a2b1e797adb6f9b60",
       "export_policy": "public-commentary-v1"
     },
     {
       "source_path": "review_store.py",
-      "source_sha256": "5f51e08ee876566f4451fd179457bcb61922f021c2571ab1b6b2c1bfe109b9c0",
-      "export_sha256": "5f51e08ee876566f4451fd179457bcb61922f021c2571ab1b6b2c1bfe109b9c0",
+      "source_sha256": "794a9e61140a30f0b350881060b3ed5da4b6df02f700187cf4a92413eab96506",
+      "export_sha256": "35516cd6dbb604cb651ee897c44e1707afa33e96923a76a6ac10983463c23ee9",
       "origin": "release_support",
-      "extracted_sha256": "5f51e08ee876566f4451fd179457bcb61922f021c2571ab1b6b2c1bfe109b9c0",
+      "extracted_sha256": "794a9e61140a30f0b350881060b3ed5da4b6df02f700187cf4a92413eab96506",
       "export_policy": "public-commentary-v1"
     },
     {
       "source_path": "public_ui.py",
-      "source_sha256": "7940278104619b19092f82aa4c54902de64a30d5a3410e6035a6cba64931c06a",
-      "export_sha256": "a9b184b818c59f8d67366a3adabd2bdf20081eb0aa57b68a18096d3f92ecd8a6",
+      "source_sha256": "eb565ab51d6d26c754882f359ccd045aa28c8cbd178ae3c431c67dad67224cad",
+      "export_sha256": "177a5cf59d007e17210da42e6d2a777d5576f6ebc65ea98156287208979e8dc7",
       "origin": "release_support",
-      "extracted_sha256": "7940278104619b19092f82aa4c54902de64a30d5a3410e6035a6cba64931c06a",
+      "extracted_sha256": "eb565ab51d6d26c754882f359ccd045aa28c8cbd178ae3c431c67dad67224cad",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -10048,10 +9453,26 @@
     },
     {
       "source_path": "source_acquire.py",
-      "source_sha256": "a1cb3bd617af97485248b246fddb59f1a041c05a6523ab86aa688243566e695a",
-      "export_sha256": "2d9c792d425376391cc87124195acd03a0eea9ec4b6caaddad140d810e20f527",
+      "source_sha256": "092560a2d9e67853b6c5c9276d8ff0482acba96113661d6d5a42992a6477eb70",
+      "export_sha256": "09fea8677a5114b87058bc632970fd78af56707a35cfb1943fe7cf2d5fa81b1c",
       "origin": "release_support",
-      "extracted_sha256": "a1cb3bd617af97485248b246fddb59f1a041c05a6523ab86aa688243566e695a",
+      "extracted_sha256": "092560a2d9e67853b6c5c9276d8ff0482acba96113661d6d5a42992a6477eb70",
+      "export_policy": "public-commentary-v1"
+    },
+    {
+      "source_path": "source_reuse.py",
+      "source_sha256": "73bd3188b6c58437861b028f6978889406fa4e41b273fd329deabeb236505814",
+      "export_sha256": "b3ecaee42ae30fdc7edf82c4bc4cf9039e9b2bfd25759575b5ed21f3c877f90b",
+      "origin": "release_support",
+      "extracted_sha256": "73bd3188b6c58437861b028f6978889406fa4e41b273fd329deabeb236505814",
+      "export_policy": "public-commentary-v1"
+    },
+    {
+      "source_path": "live_source_import.py",
+      "source_sha256": "70df38cbc6a09eb12f131317c661469fe0eec73ac900352710d66c3fded14f80",
+      "export_sha256": "f1bbfe3bafc89ea4404fa61676cee9104e76c6ab2627c566ce6634b4bef60667",
+      "origin": "release_support",
+      "extracted_sha256": "70df38cbc6a09eb12f131317c661469fe0eec73ac900352710d66c3fded14f80",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -10064,10 +9485,10 @@
     },
     {
       "source_path": "exporters.py",
-      "source_sha256": "d36a09c03ff5d0a9e09851454bd7bd693407d1b2b889bbe505ebcde0230a075a",
-      "export_sha256": "d36a09c03ff5d0a9e09851454bd7bd693407d1b2b889bbe505ebcde0230a075a",
+      "source_sha256": "b0dfdc4a58e060e97406f66c1960071ec3c78ad6fee4845e4b4bcb29e6877d60",
+      "export_sha256": "b0dfdc4a58e060e97406f66c1960071ec3c78ad6fee4845e4b4bcb29e6877d60",
       "origin": "release_support",
-      "extracted_sha256": "d36a09c03ff5d0a9e09851454bd7bd693407d1b2b889bbe505ebcde0230a075a",
+      "extracted_sha256": "b0dfdc4a58e060e97406f66c1960071ec3c78ad6fee4845e4b4bcb29e6877d60",
       "export_policy": "public-commentary-v1"
     },
     {
@@ -10095,6 +9516,34 @@
       "export_policy": "public-commentary-v1"
     },
     {
+      "source_path": "package.json",
+      "source_sha256": "a51bff776fdd53226e2e67d8f654d17dadfe3decc8bf8bf869cba3aff9813826",
+      "export_sha256": "a51bff776fdd53226e2e67d8f654d17dadfe3decc8bf8bf869cba3aff9813826",
+      "origin": "release_support"
+    },
+    {
+      "source_path": "first_run.py",
+      "source_sha256": "0debf1c083ff04a64a814bb5c05aec6d528d026d9f783a6a9d190432f32d683f",
+      "export_sha256": "fa9e4263d304cfa6a43516a35f2090fe9599d3b7cac9c026b24cdd23e9005932",
+      "origin": "release_support",
+      "extracted_sha256": "0debf1c083ff04a64a814bb5c05aec6d528d026d9f783a6a9d190432f32d683f",
+      "export_policy": "public-commentary-v1"
+    },
+    {
+      "source_path": "writer_host.py",
+      "source_sha256": "f1ae304f265b0d8fdb2a3fdde0ba4d4f6ee55d22853785c784629034ed10292b",
+      "export_sha256": "fa8f3ef60e881d484ba7322038504742618290eeef00b61c334cd2a395c4a340",
+      "origin": "release_support",
+      "extracted_sha256": "f1ae304f265b0d8fdb2a3fdde0ba4d4f6ee55d22853785c784629034ed10292b",
+      "export_policy": "public-commentary-v1"
+    },
+    {
+      "source_path": "Invoke-Loki.ps1",
+      "source_sha256": "a40d6276eb30fd6890615db5a771af0edc8181acd6a7b7d95a275820211bf25a",
+      "export_sha256": "a40d6276eb30fd6890615db5a771af0edc8181acd6a7b7d95a275820211bf25a",
+      "origin": "release_support"
+    },
+    {
       "source_path": "requirements-multimodal.txt",
       "source_sha256": "4bf06111d4145b617825aa68be54b3b7930fa13da64c69ddfdb18543455c236c",
       "export_sha256": "4bf06111d4145b617825aa68be54b3b7930fa13da64c69ddfdb18543455c236c",
@@ -10108,8 +9557,8 @@
     },
     {
       "source_path": "requirements-source.txt",
-      "source_sha256": "08bee1b9d62b245e0f8fa2ae1f74bcf14fa77e19de86cd7bd00f5a9da6cec1be",
-      "export_sha256": "08bee1b9d62b245e0f8fa2ae1f74bcf14fa77e19de86cd7bd00f5a9da6cec1be",
+      "source_sha256": "9e34072cd96dbe37177a785f6f30d36f52ccd59e60c4395f07b374554b72f463",
+      "export_sha256": "9e34072cd96dbe37177a785f6f30d36f52ccd59e60c4395f07b374554b72f463",
       "origin": "release_support"
     },
     {
@@ -10145,7 +9594,6 @@
     "email",
     "email.parser",
     "enum",
-    "errno",
     "fcntl",
     "functools",
     "gc",
@@ -10154,7 +9602,6 @@
     "heapq",
     "html",
     "html.parser",
-    "http",
     "importlib",
     "importlib.metadata",
     "importlib.util",
@@ -10176,7 +9623,6 @@
     "requests",
     "requests.adapters",
     "resource",
-    "secrets",
     "sentence_transformers",
     "sherpa_onnx",
     "shutil",
@@ -10202,7 +9648,6 @@
     "types",
     "typing",
     "unicodedata",
-    "urllib.error",
     "urllib.parse",
     "urllib.request",
     "uuid",
@@ -10212,6 +9657,6 @@
     "yt_dlp",
     "zlib"
   ],
-  "source_commit": "f07c74cc1773f00a7bd1efc6b334fbeda299442f",
+  "source_commit": "10d34b10233c2ecb3f9f2ddad41330062b977127",
   "version": "3.0.9.6"
 }

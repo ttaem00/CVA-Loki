@@ -40,13 +40,6 @@ class ResolvedChzzkSource:
 
     identity_revision: str = field(default="", repr=False)
 
-def same_chzzk_source(source: Any, revision: Any, identity: Any = None) -> bool:
-    """Compare a fresh source with a stored binding; legacy bindings keep the full revision."""
-    current = getattr(source, "identity_revision", "")
-    if isinstance(identity, str) and identity and current:
-        return identity == current
-    return revision == getattr(source, "source_revision", None)
-
 def _select_representation(representations: list[list[Any]], target_height: int) -> tuple[int, str]:
     normalized: list[tuple[int, str]] = []
     for row in representations:

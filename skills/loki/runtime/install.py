@@ -339,6 +339,11 @@ class Installer:
                                       else "current_ChatGPT_required_for_real_sources" if selected_author_mode == "current_chatgpt"
                                       else f"{selected_author_mode}_required_for_real_sources"),
                   "evidence_scope": "installation_and_synthetic_contract; not_model_generation_or_broadcast_quality"}
+        if mode == "skill" and os.name == "nt":
+            result["launcher_files"] = {
+                path.relative_to(self.workspace).as_posix(): digest(path)
+                for path in (python, env_root / "pyvenv.cfg", runtime / "source-manifest.json", runtime.parent / "SKILL.md")
+            }
         if selected_author_mode != "current_codex":
             result["author_mode"] = selected_author_mode
         save(self.log_dir / "result.json", result)

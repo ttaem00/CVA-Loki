@@ -19,7 +19,7 @@ import re
 
 from dataclasses import dataclass, replace
 
-from typing import Any, Iterable
+from typing import Any, Iterable, Optional
 
 from .utils import sec_to_hms
 
@@ -83,6 +83,29 @@ def timecode_to_seconds(value: str) -> int:
         hours, minutes, seconds = parts
         return hours * 3600 + minutes * 60 + seconds
     raise ValueError(f"invalid timecode: {value!r}")
+
+def coverage_bands_for_seconds(
+    seconds: Iterable[int],
+    *,
+    duration_sec: Optional[int] = None,
+) -> list[str]:
+    values = sorted({max(0, int(sec)) for sec in seconds})
+    if not values:
+        return []
+    duration = max(int(duration_sec or 0), values[-1], 1)
+    one_third = duration / 3.0
+    two_thirds = duration * 2.0 / 3.0
+    bands: list[str] = []
+    for sec in values:
+        if sec < one_third:
+            band = "early"
+        elif sec < two_thirds:
+            band = "mid"
+        else:
+            band = "late"
+        if band not in bands:
+            bands.append(band)
+    return bands
 
 def classify_comment_lane(
     text: str,

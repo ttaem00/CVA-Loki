@@ -279,6 +279,10 @@ def _orientation_binding(value, path, source, source_dir):
         clock_sha256=digest(source["asset"]["clock_authority"]),
         original_binding=deepcopy(binding), prior_world_revision_is_not_current_read_receipt=True)
 
+def _check_approval_window(approved):
+    if approved is not None and not approved <= time.time() < approved + 90 * 60:
+        raise ValueError("authoring_window_elapsed")
+
 def prepare(spec):
     """Refresh public support into this job; reuse STT without ASR or model calls."""
     from .editorial_full_author import build_broadcast_flow_context, full_source_context, RESPONSE_FIELDS, OPTIONAL_RESPONSE_FIELDS
@@ -286,9 +290,8 @@ def prepare(spec):
     required = {"vod_info", "work_root", "source_work_dir", "srt_path", "base_path", "job_id",
                 "code_version", "author"}
     if (not isinstance(spec, dict) or not required <= set(spec)
-            or set(spec) - required - {"summary_pipeline_version", "packet_path", "orientation_paths", "hierarchy", "navigation_path", "media_path", "multimodal_runtime", "summary_hints", "prior_summaries", "source_output_dir", "source_data_dir", "retrieval", "read_page_policy", "search_mode", "authoring_minutes", "signal_priority_profile", "source_snapshot", "author_prompt_profile", "feature_profile", "read_index_root", "execution_mode"}):
+            or set(spec) - required - {"summary_pipeline_version", "packet_path", "orientation_paths", "hierarchy", "navigation_path", "media_path", "multimodal_runtime", "summary_hints", "prior_summaries", "source_output_dir", "source_data_dir", "retrieval", "read_page_policy", "search_mode", "authoring_minutes", "signal_priority_profile", "source_snapshot", "author_prompt_profile", "feature_profile", "read_index_root", "execution_mode", "source_ready_at", "authoring_approved_at"}):
         raise ValueError("current_conversation_prepare_spec_shape")
-    spec_sha256 = digest(spec)
     from .editorial_current_sources import EXECUTION_MODES, MODE_DEFAULT_AUTHORING_MINUTES
     execution_mode = spec.get('execution_mode')
     if 'execution_mode' in spec and (not isinstance(execution_mode, str) or execution_mode not in EXECUTION_MODES):
@@ -296,6 +299,15 @@ def prepare(spec):
     minutes = spec.get('authoring_minutes')
     if 'authoring_minutes' in spec and (type(minutes) is not int or minutes <= 0):
         raise ValueError('current_conversation_authoring_minutes_must_be_positive_integer')
+    ready = spec.get("source_ready_at")
+    if "source_ready_at" in spec and (type(ready) not in (int, float) or not 0 < ready <= time.time()
+                                      or minutes != 90):
+        raise ValueError("current_conversation_source_ready_time_invalid")
+    approved = spec.get("authoring_approved_at")
+    if "authoring_approved_at" in spec and (ready is None or type(approved) not in (int, float)
+                                              or not ready <= approved <= time.time()):
+        raise ValueError("current_conversation_authoring_approval_invalid")
+    spec_sha256 = digest(spec)
     if minutes is None and execution_mode is not None:
         minutes = MODE_DEFAULT_AUTHORING_MINUTES[execution_mode]
     vod = VODInfo(**spec["vod_info"])
@@ -324,6 +336,7 @@ def prepare(spec):
             if saved["spec_sha256"] != spec_sha256:
                 raise ValueError("current_conversation_prepare_identity_changed")
             return _prepare_receipt(root, saved)
+        _check_approval_window(approved)
         source_binding = {}
         if vod.source_platform != "chzzk" or video.startswith(("youtube-", "soop-")):
             from .source_platforms import source_from_fields
@@ -521,7 +534,7 @@ def prepare(spec):
             packet['signal_priority_profile'] = spec['signal_priority_profile']
         else:
             packet.pop('signal_priority_profile', None)
-        from .evidence_world.signal_view import defer_chat_wording
+        from .evidence_world.signal_view import chat_peak_overview, defer_chat_wording
 
         packet['chat_rows'] = []
         navigation_reads = packet.get('navigation_source_reads') or {}
@@ -536,6 +549,9 @@ def prepare(spec):
             )
             service.configure_prior_summaries(prior_summaries_catalog)
         view, source_evidence = full_source_context(source=source, packet=packet)
+        if os.environ.get('LOKI_CONFIG_PATH') and not os.environ.get('CHZZ_LOKI_QUEUE_AUTHOR_JOB'):
+
+            view['discovery_signals'] = [chat_peak_overview(row) for row in view['discovery_signals']]
         prompt_root = Path(__file__).resolve().parents[1]
         prompt_path = prompt_root / prompt_asset.relative_path
         prompt_text = prompt_path.read_text(encoding='utf-8-sig')
@@ -635,7 +651,8 @@ def prepare(spec):
             **(dict(execution_mode=execution_mode) if execution_mode is not None else {}),
             **(dict(local_chunk_hints=local_chunk_hints) if local_chunk_hints is not None else {}),
             **(dict(duplicate_stt_record_refs=duplicate_stt_record_refs) if duplicate_stt_record_refs else {}),
-            base_revision=base_revision, source_material=view,
+            base_revision=base_revision,
+            source_material=dict(view, broadcast=dict(title=vod.title, channel_name=vod.channel_name)),
             media_coverage=media_coverage,
             response_fields=sorted(RESPONSE_FIELDS), source_id=service.source_id,
             response_optional_fields=dict(collaboration_periods='Optional source_evidence/provisional periods '
@@ -656,7 +673,7 @@ def prepare(spec):
                          'Preview grids sample only preserved media coverage in windows of at most120seconds; '
                          'scene/ocr keep their stated resolution requirements. No provider acquisition fallback. '
                          'Open the actual returned grid image, then individual precision frames if needed.')) if features else {}),
-            source_read_contract=("Native CLI --action requires a complete EW envelope: "
+            source_read_contract=("Native CLI --action <file.json> takes a file path. Save this complete EW envelope: "
                 + canonical_json(dict(schema_version='ew.tool.v1', source_id=service.source_id,
                     world_revision=service.world_revision, question_id='<your question ID>',
                     action='<action>', args={}))
@@ -691,12 +708,17 @@ def prepare(spec):
             read_page_policy=read_page_policy,
             search_mode=search_mode,
             **(dict(authoring_time_contract=dict(minutes=minutes,
-                control='advisory_current_conversation', status_command='status',
+                control='approved_handoff_deadline' if approved is not None else 'advisory_current_conversation',
+                status_command='status',
                 arguments=['--job-root', '--expected-revision'],
-                policy='The requested minutes replace legacy 10-15 minute examples for this job. '
+                policy=('The writing window starts at manager approval and includes preparation. '
+                        'Check status and submit before the deadline.' if approved is not None else
+                    'The writing window starts at source readiness and includes preparation. '
+                        'Use status to check the remaining time before submission.' if ready is not None else
+                    'The requested minutes replace legacy 10-15 minute examples for this job. '
                     'Writing starts after this input is ready. Query status for current time; '
                     'on overrun finish preserved work, keeping unsupported work pending. '
-                    'No model cancellation or transport budget reset is available.')) if minutes is not None else {}),
+                    'No model cancellation or transport budget reset is available.'))) if minutes is not None else {}),
             existing_orientation=orientations, broadcast_flow_context=flow_context, author_prompt=prompt,
             retrieval_contract=service.retrieval_contract(), multimodal_navigation=navigation,
             **(dict(source_search_contract=("For this job's STT/chat topic searches, omit query.mode to use "
@@ -748,18 +770,23 @@ def prepare(spec):
             prepared['signal_priority_trace'] = source_evidence['signal_priority_trace']
         if spec.get('author_prompt_profile') is not None:
             prepared['author_prompt_profile'] = spec['author_prompt_profile']
+        if ready is not None:
+            prepared["source_ready_at"] = ready
+        if approved is not None:
+            prepared["authoring_approved_at"] = approved
         if minutes is not None:
             clock_path = root / 'authoring-time.json'
+            clock_identity = dict(minutes=minutes, spec_sha256=spec_sha256, input_sha256=prepared['input_sha256'])
+            if approved is not None:
+                clock_identity['started_at'] = approved
             if clock_path.exists():
                 clock, _ = _json(clock_path)
-                if any(clock.get(key) != value for key, value in dict(minutes=minutes,
-                        spec_sha256=spec_sha256, input_sha256=prepared['input_sha256']).items()):
+                if any(clock.get(key) != value for key, value in clock_identity.items()):
                     raise ValueError('current_conversation_authoring_time_identity_changed')
             else:
                 started = time.time()
-                _create(clock_path, dict(minutes=minutes, spec_sha256=spec_sha256,
-                    input_sha256=prepared['input_sha256'], started_at=started,
-                    preparation_seconds=max(0, started - preparation_started)))
+                clock_identity.setdefault('started_at', ready if ready is not None else started)
+                _create(clock_path, dict(clock_identity, preparation_seconds=max(0, started - preparation_started)))
             prepared['authoring_time'] = dict(path=str(clock_path), sha256=file_hash(clock_path))
         prepared["prepared_revision"] = None
         wire_hints = dict(
@@ -804,7 +831,8 @@ def _authoring_time(root, prepared):
         preparation_seconds=clock['preparation_seconds'], elapsed_seconds=elapsed,
         remaining_seconds=max(0, allowance - elapsed), overrun_seconds=max(0, elapsed - allowance),
         phase='overdue' if elapsed >= allowance else 'writing',
-        control='advisory_current_conversation', can_cancel_inflight_generation=False,
+        control='approved_handoff_deadline' if 'authoring_approved_at' in prepared else 'advisory_current_conversation',
+        can_cancel_inflight_generation=False,
         clock_basis='unix_wall_clock; system clock adjustments affect observation',
         tool_wait_seconds=None, repair_seconds=None, connection_recovery_seconds=None,
         manager_saved=False)
@@ -1442,8 +1470,8 @@ def _multimodal_final_review(prepared, payload, navigation_receipts):
         decision=deepcopy(decision), initial_status=review.get('initial_context', {}).get('status'),
         semantic_adoption='UNVERIFIED; compare authored output and original reads')
 
-def _require_authored_queue_submission(root, response, result, duration_sec):
-    if os.environ.get("CHZZ_LOKI_QUEUE_AUTHOR_JOB") != root.name or result["completion_state"] == "authored":
+def _require_authored_submission(response, result, duration_sec):
+    if result["completion_state"] == "authored":
         return
 
     proposals = result["unresolved_proposals"]
@@ -1493,6 +1521,7 @@ def submit(job_root, response_path, *, expected_revision, validate_only=False, i
                     or digest(_json(root / "result.json")[0]) != report["result_sha256"]):
                 raise ValueError("current_conversation_submitted_artifact_changed")
             return report
+        _check_approval_window(prepared.get("authoring_approved_at"))
         raw = native_path(response_path).read_bytes()
         if hashlib.sha256(raw).hexdigest() != raw_sha:
             raise ValueError("current_conversation_response_changed")
@@ -1531,8 +1560,9 @@ def submit(job_root, response_path, *, expected_revision, validate_only=False, i
             result = validate_current_conversation_response(semantic_payload, job=job, source=prepared["source"],
                 packet=packet, duration_sec=prepared["vod_info"]["duration"], raw_sha256=raw_sha,
                 source_reads=receipts)
-            if not validate_only:
-                _require_authored_queue_submission(root, semantic_payload, result, prepared["vod_info"]["duration"])
+            if not validate_only and ("authoring_approved_at" in prepared
+                                      or os.environ.get("CHZZ_LOKI_QUEUE_AUTHOR_JOB") == root.name):
+                _require_authored_submission(semantic_payload, result, prepared["vod_info"]["duration"])
         except ValueError as exc:
             diagnostics = deepcopy(getattr(exc, 'submission_diagnostics', {}))
             for field in ('item_path', 'range_findings', 'flow_findings'):
@@ -1679,6 +1709,8 @@ def submit(job_root, response_path, *, expected_revision, validate_only=False, i
         output = root / "report"
         if output.exists() and any(output.iterdir()):
             raise ValueError("current_conversation_new_report_only")
+
+        _check_approval_window(prepared.get("authoring_approved_at"))
         _create(submission, dict(prepared_revision=expected_revision, raw_response_sha256=raw_sha,
             state="accepted_render_pending", author=prepared["identity"]["author"], external_transport_calls=0))
         with (root / "response.raw.json").open("xb") as stream:
@@ -1719,6 +1751,7 @@ def _render(prepared, result, preview, output):
         artifact_discriminator="current-conversation:" + prepared["prepared_revision"],
         llm_provider_provenance=result["full_author_receipt"],
         work_dir=native_path(prepared["identity"]["work_root"]),
+        job_local_index="authoring_approved_at" in prepared and bool(os.environ.get("LOKI_WORKSPACE")),
         **_report_source_kwargs(prepared))
     return dict(markdown=paths[0], html=paths[1], metadata=paths[2])
 
