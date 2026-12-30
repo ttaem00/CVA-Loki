@@ -1,4 +1,12 @@
 <p align="center">
+  <strong>3.0.9.6 R3</strong> ·
+  <a href="https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/CVA-Loki-3.0.9.6.zip"><strong>설치 ZIP 다운로드</strong></a> ·
+  <a href="https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
+  <a href="#quickstart">처음 설치하기</a> ·
+  <a href="#first-report">결과 예시와 열기</a>
+</p>
+
+<p align="center">
   <img src="docs/assets/readme-hero.svg" width="1200" alt="CVA-Loki 3.0.9.6 — 치지직 방송을 읽고, 장면을 찾고, 보고서를 편집하는 비공식 LLM 플러그인·스킬" />
 </p>
 
@@ -56,7 +64,7 @@ YouTube·SOOP 로고도 공식 원본의 형태·색상·비율을 유지합니�
 | 출처·시계·읽기 기록과 클립/댓글 보존 | **선택한 AI 호스트가 직접 원문·이미지 확인** | 타임라인 댓글·NLE 마커·웹 AI 팩 내보내기 |
 
 > [!TIP]
-> **특정 AI나 고정 모델에 묶이지 않습니다.** 작업공간을 한 번 설치하면 Codex, Claude Code, Antigravity, Gemini CLI, ChatGPT/Web AI, 로컬 LLM 중 원하는 환경에서 같은 `SKILL.md`와 오프라인 검사 규약을 공유하며, 각 호스트가 제공하는 최신 상위 추론·멀티모달 모델을 자유롭게 활용할 수 있습니다.
+> **작성 환경 선택** · Codex에서 URL을 준비하고 승인하는 경로는 `gpt-6.2-sol` medium을 사용합니다. [다른 작성 방식](#multi-llm-workflows)에서는 사용하는 AI 호스트에 맞춰 모델과 설치 방법을 선택하세요.
 
 <details>
 <summary><strong>목차 펼치기 — 설치·멀티 AI 사용·모드·설정·문제 해결</strong></summary>
@@ -77,29 +85,63 @@ YouTube·SOOP 로고도 공식 원본의 형태·색상·비율을 유지합니�
 <a id="quickstart"></a>
 ## 빠른 시작
 
-이 버전의 플러그인이 등록된 로컬 호스트에서는 새 대화에 `$loki`와 공개 방송 URL 하나를 보내세요.
-처음에는 Python 3.12와 venv, 셸, 인터넷, 모델과 영상 저장공간이 필요합니다.
-도구와 모델을 내려받고 검증하므로 첫 실행은 오래 걸릴 수 있습니다.
-치지직 URL은 작업공간과 설정에 연결된 자료 위치에서 같은 방송의 영상·자막·채팅·클립·댓글을 확인합니다. 확인된 자료는 재사용하고 부족한 항목만 수집합니다. 비공개 자료나 조회할 수 없는 자료는 누락될 수 있습니다.
-같은 설치본과 작성 호스트에서는 설치를 재사용합니다.
+### Windows에서 Codex로 첫 방송 요약하기
 
-Codex에서는 영상과 자막이 준비되면 재사용한 자료와 클립·댓글·채팅의 누락 상태를 확인하세요.
-**나중에 작성**을 선택하면 작성자가 호출되지 않습니다. 다음 대화에서 같은 설치본으로 “요약 시작”을 요청하세요. 준비한 방송이 여러 개면 그중 하나를 선택할 수 있습니다.
-**요약 시작**을 선택하면 기존 대화 없이 전담 작성자 한 명이 같은 방송을 맡습니다. URL을 다시 입력할 필요가 없습니다.
+**준비물**은 Python 3.12와 venv, PowerShell 7, ChatGPT로 로그인한 Codex CLI, 인터넷 연결과 영상·모델을 저장할 여유 공간입니다. 승인형 작성에는 `gpt-6.2-sol` medium과 Windows의 MXC 격리 환경이 필요합니다. [다른 AI와 Docker 설치](#install-options)도 지원하며, 아래 두 대화 절차는 Codex에서 확인했습니다.
 
-Windows 스킬 설치에서는 PowerShell 7용 `Invoke-Loki.ps1`이 설치 기록을 확인하고 같은 작업공간의 전용 Python으로 Loki 명령만 실행합니다. 승인형 작성자는 네트워크가 차단된 전용 권한 프로필을 사용하며 Windows에서는 MXC를 필요로 합니다. 호스트에서 필수 권한을 확인할 수 없으면 작성을 보류합니다.
+**1. 같은 R3 릴리스의 두 파일을 받으세요.** [설치 ZIP](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/CVA-Loki-3.0.9.6.zip)과 [SHA256SUMS.txt](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/SHA256SUMS.txt)를 빈 폴더에 저장하세요. GitHub의 `Code → Download ZIP`과 `Source code`는 소스 보관용입니다. 이전 빌드와 설치 파일 이름이 같으므로 다운로드 폴더에서 PowerShell을 열고 확인하세요.
 
-이 경로는 수정 빌드 3의 로컬 스킬 또는 플러그인, ChatGPT로 로그인한 Codex CLI와 gpt-6.2-sol medium이 필요합니다.
-호스트가 설치한 스킬을 찾지 못하면 원자료를 보존합니다. CLI를 자동으로 찾을 수 없다면 신뢰하는 실행 파일의 절대 경로를
-`LOKI_CODEX_BIN`으로 지정할 수 있습니다. 승인과 전송 기록은 원자료 작업 폴더에 남습니다. 전송 여부가 불명확하면 다시 보내지 마세요.
+```powershell
+Get-FileHash .\CVA-Loki-3.0.9.6.zip -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt
+```
 
-선택 기능인 배경 정보 카드에 공개 링크를 넣으면 HTTP로 한 번 읽습니다. 접근이 제한되면 브라우저나 별도 서버에 요청하지 않습니다. 제공할 본문이 있다면 `context_pack_prepare.py`의 `--text-file` 옵션을 사용하세요.
+두 값의 64자 해시가 대소문자를 제외하고 같을 때만 새 폴더에 압축을 푸세요. 다르면 [R3 릴리스](https://github.com/ttaem00/CVA-Loki/releases/tag/v3.0.9.6-r3)에서 두 파일을 다시 받으세요.
 
-### 1. 배포 폴더를 준비하세요
+**2. `install.py`가 있는 폴더에서 한 번 설치하세요.** `python`이 Python 3.12를 가리키는지 확인하세요. 설치기가 바로 옆에 `loki-workspace` 폴더를 만듭니다. 이미 사용 중인 작업공간이 있다면 새 위치를 선택하세요.
 
-수정 빌드 3을 설치하려면 같은 태그의 [CVA-Loki-3.0.9.6.zip](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/CVA-Loki-3.0.9.6.zip)과 [SHA256SUMS.txt](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/SHA256SUMS.txt)를 받으세요. 이전 빌드와 ZIP 이름이 같으므로 SHA256을 대조한 뒤 새 폴더에 압축을 푸세요. 설치 전 [이용·배포 정책](#policy)을 확인하세요.
+```powershell
+python install.py --workspace ../loki-workspace --mode skill
+```
 
-이 배포본의 배포·플러그인·스킬·요약 메커니즘은 **3.0.9.6**이며, 새 작업의 `latest`도 **Loki 3.0.9.6**를 선택합니다. 선택형 Nemotron 3 화자 전환 보조는 기본값이 꺼져 있습니다. 기존 작업은 원래 버전과 결과 이력을 유지합니다. 업그레이드는 새 배포본을 별도의 작업공간에 설치하세요.
+새 작업공간의 `installation-result.json`에서 `status`가 `PASS`, `doctor.status`가 `ready`인지 확인하세요. 문제가 있으면 [설치 확인과 문제 해결](#troubleshooting)을 참고하세요.
+
+**3. 새 작업공간을 Codex에서 열고 첫 대화에 스킬과 URL을 함께 보내세요.** 아래 예시에서 `다시보기번호`를 보고 싶은 치지직 다시보기 번호로 바꾸세요.
+
+```text
+$loki https://chzzk.naver.com/video/다시보기번호
+```
+
+같은 방송의 자료가 등록된 위치에 있으면 확인해서 재사용합니다. 부족한 영상·자막·채팅·클립·댓글을 준비한 뒤 수집 결과와 누락 항목을 보여 줍니다. 플랫폼 상태에 따라 일부 자료만 확보될 수 있습니다.
+
+**4. 자료를 확인한 뒤 `요약 시작`을 한 번 보내세요.** 바로 승인해도 되고, 나중에 같은 작업공간에서 새 대화를 열고 `요약 시작`만 보내도 됩니다. 준비된 방송이 여러 개일 때만 대상을 고릅니다. URL이나 파일 경로를 다시 입력할 필요가 없습니다.
+
+승인 전에는 작성자가 실행되지 않습니다. 첫 승인부터 별도 대화에서 작성하며 한도는 90분입니다. 설치·수집·전사·승인 대기는 이 시간에 포함되지 않습니다. Windows에서 약 12시간 분량의 방송을 처음 처리했을 때 설치 약 6분, 자료 준비 약 1시간 43분, 작성 약 21분이 걸렸습니다. 장비와 회선, 방송 길이에 따라 달라집니다.
+
+<a id="first-report"></a>
+### 결과 예시와 열기
+
+- **설치 직후**에는 `installation-result.json`의 `selftest.report_paths.html`에 적힌 파일을 브라우저로 열어 보세요. [설치 검사용 합성 대화](skills/loki/runtime/selftest.py#L148-L163)로 만든 20초짜리 보고서에서 아래 장면을 확인할 수 있습니다.
+- **방송 요약이 끝나면** Codex가 안내하는 HTML 파일(`report_html`)을 여세요. 나중에도 같은 파일을 브라우저에서 다시 열 수 있습니다. [편집과 이력 복원](#review-ui)을 쓰려면 작업공간과 원본을 함께 보관하세요.
+- **제출 결과가 불확실하면** 같은 요청을 다시 보내지 마세요. `writer_hold`가 표시되면 현재 작업의 상태부터 확인하세요.
+
+| 설치 예시의 시각 | 보고서에 표시되는 내용 |
+| --- | --- |
+| 00:00:00–00:00:20 | 전체 대화 구간 · Conversation |
+| 00:00:09–00:00:20 | 응답 구간 · Reply |
+| 00:00:10 | 핵심 장면 · Quiet reply |
+
+<details>
+<summary>설치한 스킬이나 Codex CLI를 찾지 못할 때</summary>
+
+Windows 스킬 설치에서는 PowerShell 7용 `Invoke-Loki.ps1`이 설치 기록을 확인하고 작업공간의 전용 Python으로 실행합니다. 필수 권한이나 설치한 스킬을 확인할 수 없으면 원자료를 보존하고 작성을 보류합니다. CLI를 자동으로 찾지 못하면 신뢰하는 실행 파일의 절대 경로를 `LOKI_CODEX_BIN`으로 지정할 수 있습니다.
+
+</details>
+
+<a id="install-options"></a>
+### 1. 다른 설치 방식과 업그레이드 준비
+
+[이용·배포 정책](#policy)을 확인하세요. 같은 설치본과 작성 호스트에서는 설치를 재사용합니다. 업그레이드할 때는 새 배포본을 별도 작업공간에 설치하세요. 기존 작업은 원래 버전과 결과 이력을 유지합니다.
 
 ### 2. 사용 환경에 맞게 설치하세요
 
@@ -179,7 +221,7 @@ docker compose run --build --rm loki
 
 ### 2. 모델 권장 기준 (가변형 최신 티어 안내 · 상세 가이드)
 
-CVA-Loki 3.0.9.6는 특정 모델 버전을 코드나 매니페스트에 고정하지 않고 **역할별 권장 능력 티어**로 안내합니다. 각 호스트에서 **현재 제공되는 최신 상위 추론 모델**을 선택하세요. (세부 가이드는 [모델 권장 기준](docs/llm-guides/MODEL_RECOMMENDATIONS.md) · [웹 AI 팩 가이드](docs/llm-guides/WEB_PACK_WORKFLOW.md) · [로컬 LLM 가이드](docs/llm-guides/LOCAL_LLM_GUIDE.md) · [Gemini CLI 설정](docs/llm-guides/GEMINI_CLI_SETUP.md)을 참고하세요.)
+**Codex 승인형 작성은 `gpt-6.2-sol` medium을 사용합니다.** 아래 모델 선택 기준은 다른 작성 방식에 적용됩니다. (세부 가이드는 [모델 권장 기준](docs/llm-guides/MODEL_RECOMMENDATIONS.md) · [웹 AI 팩 가이드](docs/llm-guides/WEB_PACK_WORKFLOW.md) · [로컬 LLM 가이드](docs/llm-guides/LOCAL_LLM_GUIDE.md) · [Gemini CLI 설정](docs/llm-guides/GEMINI_CLI_SETUP.md)을 참고하세요.)
 
 - **에이전트 / CLI (`Codex`, `Claude Code`, `Antigravity`, `Gemini CLI`)**:
   - 최종 D1/D2 구조화·인과/반례 검토·Highlight 선정: 각 호스트의 **최신 상위 추론/플래그십 모델**(장문맥·도구 호출·이미지 직접 판독 지원) 권장.
@@ -196,9 +238,9 @@ CVA-Loki 3.0.9.6는 특정 모델 버전을 코드나 매니페스트에 고정�
 
 ### 사용 중인 AI에게 한 번에 지시하기
 
-이 배포 폴더 경로와 작업공간을 열어 둔 AI 세션(Codex·Claude Code·Antigravity·Gemini CLI)에 다음처럼 요청하세요.
+Codex에서 스킬을 설치했다면 [빠른 시작](#quickstart)을 따르세요. AI에게 설치도 맡길 때는 배포 폴더를 열고 다음과 같이 요청하세요.
 
-> 이 폴더의 `README.md`와 `skills/loki/SKILL.md`를 읽고, 내 환경(`--author-mode`)에 맞는 기본 전체 기능을 배포 폴더 밖의 새 작업공간에 설치해줘. GPU 감지·실행 결과를 확인한 뒤, 내가 준 VOD를 스킬의 첫 실행 절차에 따라 준비하고 전담 작성자가 Loki의 원문과 반환 이미지를 직접 읽어 새 3.0.9.6 보고서를 작성·제출하도록 해줘. 마지막으로 결과 HTML 또는 검토 UI를 열어줘. 외부 게시는 하지 마.
+> 이 폴더의 `README.md`와 `skills/loki/SKILL.md`를 읽고 내 AI 환경에 맞게 배포 폴더 밖의 새 작업공간에 설치해 줘. 설치가 성공했는지 확인하고 예시 HTML을 열어 줘. 방송 작성이나 외부 게시는 시작하지 마.
 
 실제 요청할 치지직 VOD, YouTube Live 다시보기 또는 SOOP VOD의 단일 URL(또는 기존 SRT 경로와 확인된 VOD 정보)을 함께 전달하세요.
 
@@ -808,7 +850,7 @@ Whisper·Silero·F2 runtime 참조는 `.loki-speech.json`에 별도로 기록합
 <a id="release-version-policy"></a>
 ### 버전 정책
 
-현재 배포본은 **3.0.9.6**입니다. 제품·배포·플러그인·스킬·새 작업의 `latest`가 이 배포본의 버전을 씁니다. 수정 빌드 3의 태그는 **v3.0.9.6-r3**입니다. [변경 기록](CHANGELOG.md)에서 빌드별 차이를 확인하세요. 공개한 태그·ZIP(`v3.0.9.4`·`v3.0.9.3`·`v3.0.9.2`·`v3.0.9` 포함)과 과거 릴리스는 보존합니다. 기존 작업의 버전·원자료·응답·보고서는 새 버전을 설치해도 바뀌지 않습니다. 업그레이드는 새 배포본을 별도의 새 작업공간에 설치해 시작하세요.
+현재 배포본은 **3.0.9.6**이고 수정 빌드 3의 태그는 **v3.0.9.6-r3**입니다. 최초판과 수정 빌드 1·2는 공개 배포를 종료했습니다. [변경 기록](CHANGELOG.md)에서 차이를 확인하고, 기존 원자료와 보고서를 보존하려면 [R3](#quickstart)를 새 작업공간에 설치하세요.
 
 3.0.9.6 수정 빌드 2는 로컬 Whisper가 인식한 발화별 시각을 보존합니다. 기본 언어는 자동 감지이며 한국어 초기 힌트를 전달하면 한국어를 사용합니다. 첫 전사에서 자막이 비어 있고 음성이 3초 이상 연속으로 감지된 구간은 최대 8초씩 나눠 한 번 더 확인합니다. 12초 이상 음성이 이어지는데 자막이 유난히 짧으면 두 구간으로 나눠 다시 듣고, 기존 문구가 남고 추가 발화가 잡힌 경우에만 바꿉니다. 이 과정은 같은 로컬 모델을 사용합니다. 여러 사람이 동시에 말할 때의 누락이나 오인식이 남을 수 있어 중요한 장면은 원음과 함께 확인하세요.
 
@@ -836,7 +878,7 @@ Whisper·Silero·F2 runtime 참조는 `.loki-speech.json`에 별도로 기록합
 
 ### 3.0.9.3의 주요 변경
 
-- **제로터치 콘텐츠 정보 카드 (`content_cards.json` · Chrome CDP 격리 읽기)**: `context_pack_prepare.py` 및 방송 컨텍스트에 나무위키 등 공개 링크를 넣으면 HTTP -> 쿠키·저장소가 분리된 로컬 Chrome 임시 컨텍스트로 공개 본문 텍스트만 자동 추출(CAPTCHA/Turnstile 감지 시 즉시 fail-closed 중단)하고 PII·인젝션 문구를 제거해 `content_cards.json`(24시간 캐시)에 자동 승인 저장한 뒤 작성 입력 `content_context`와 보고서 `content_cards_used`에 연결합니다.
+- **선택 기능인 배경 정보 카드** · `context_pack_prepare.py`에 공개 링크를 넣으면 HTTP로 한 번 읽습니다. 접근이 제한되면 브라우저나 별도 서버로 재시도하지 않습니다. 직접 제공할 본문이 있다면 `--text-file`을 사용하세요.
 - **CVA-Dayline 양방향 0-LLM 연동**: `<workspace>/content_cards.json`과 `content_cards.export.json`을 통해 1회차 방송부터 서버·대회·합방 분류를 추가 LLM 호출 없이 동기화합니다.
 - **조건부 이전 요약 회고 (`search_prior_summaries`)**: 스트리머 서버/연속 회차 맥락일 때 시각·현재 인용 자격을 제거한 이전 요약을 최대 2회 배경 참고로 제공합니다.
 
@@ -1041,7 +1083,7 @@ plugin 모드의 설치 runtime은 Codex의 실제 반환 cache 경로를 사용
 네. 3.0.9.6은 번들 루트의 4대 CLI 네이티브 매니페스트(`.codex-plugin`, `plugin.json`, `.claude-plugin`, `gemini-extension.json`)와 `install.py --mode skill --author-mode <호스트>`를 통해 8종 `author_mode`(`current_codex`, `current_claude`, `current_antigravity`, `current_gemini_cli`, `current_chatgpt`, `current_gemini_web`, `current_claude_web`, `current_local_llm`)를 지원합니다. Web AI는 `export-pack`/`import-draft`로, Ollama/vLLM/LM Studio 로컬 모델은 `local_llm_author.py --model auto`로 실행할 수 있습니다.
 
 **어떤 모델 버전을 써야 하나요?**  
-특정 모델 버전을 고정하지 않습니다. 각 AI 호스트가 현재 제공하는 **최신 상위 추론·장문맥·멀티모달 지원 모델**을 사용하시고, 로컬 LLM은 **32K 이상 컨텍스트와 JSON Schema 출력**을 안정 지원하는 모델을 권장합니다. (세부 티어는 [MODEL_RECOMMENDATIONS.md](docs/llm-guides/MODEL_RECOMMENDATIONS.md) 참고)
+Codex 승인형 요약은 `gpt-6.2-sol` medium을 사용합니다. 다른 작성 방식에서는 각 AI 호스트가 현재 제공하는 **최신 상위 추론·장문맥·멀티모달 지원 모델**을 사용하시고, 로컬 LLM은 **32K 이상 컨텍스트와 JSON Schema 출력**을 안정 지원하는 모델을 권장합니다. (세부 티어는 [MODEL_RECOMMENDATIONS.md](docs/llm-guides/MODEL_RECOMMENDATIONS.md) 참고)
 
 **`LITE`, `NORMAL`, `FULL` 모드의 차이는 무엇인가요?**  
 사전 탐색 범위와 수동 작업의 작성 목표 시간(`15분`·`30분`·`60분`)이 다릅니다. Codex URL 자동 인계는 모드와 관계없이 [요약 시작 승인 후 90분](#execution-modes)입니다. `LITE`는 기존 캐시 중심 Warm-Only 벡터 색인과 빠른 채팅 스캔으로 속도를 높이고, `NORMAL`은 기본 전체 수집, `FULL`은 전체 사전 수집과 결정론적 5분 구간 힌트까지 준비합니다. 원자료 다운로드·로컬 전사 시간은 별도입니다.
