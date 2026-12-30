@@ -234,15 +234,15 @@ docker compose run --build --rm loki
   - 텍스트·정지 프레임만으로 움직임이나 음향 단서를 판단하기 어려운 `<=60`초 구간만 `short_video_check.py`(`editorial_short_video_check`, 기본 모델 `None`/비차단, `<=14 MiB`)가 보조 확인을 지원합니다.
 
 <details>
-<summary><strong>복사해서 지시하기 — 어떤 CLI AI(Codex·Claude·Antigravity·Gemini CLI)에서도 쓰는 설치·작성 요청문</strong></summary>
+<summary><strong>AI에게 설치와 예시 확인만 맡기기</strong></summary>
 
-### 사용 중인 AI에게 한 번에 지시하기
+### 설치 요청 예시
 
 Codex에서 스킬을 설치했다면 [빠른 시작](#quickstart)을 따르세요. AI에게 설치도 맡길 때는 배포 폴더를 열고 다음과 같이 요청하세요.
 
 > 이 폴더의 `README.md`와 `skills/loki/SKILL.md`를 읽고 내 AI 환경에 맞게 배포 폴더 밖의 새 작업공간에 설치해 줘. 설치가 성공했는지 확인하고 예시 HTML을 열어 줘. 방송 작성이나 외부 게시는 시작하지 마.
 
-실제 요청할 치지직 VOD, YouTube Live 다시보기 또는 SOOP VOD의 단일 URL(또는 기존 SRT 경로와 확인된 VOD 정보)을 함께 전달하세요.
+설치가 끝나면 새 작업공간을 여세요. Codex에서는 [빠른 시작](#quickstart) 3단계부터, 다른 AI에서는 [호스트별 사용법](#multi-llm-workflows)을 따라 방송을 준비하세요.
 
 </details>
 
@@ -1095,7 +1095,7 @@ Codex 승인형 요약은 `gpt-6.2-sol` medium을 사용합니다. 다른 작성
 아닙니다. 로컬 검색 encoder입니다. 선택한 작성자 AI가 원문·이미지를 직접 읽고 판단·작성합니다.
 
 **VOD URL만 주면 되나요?**  
-정식 배포본의 전체 설치에서는 익명 공개 치지직 VOD, 방송이 끝난 YouTube Live 다시보기·SOOP VOD의 URL로 source 준비부터 시작할 수 있습니다. 준비 이후 작성자 AI의 실제 읽기·작성·제출이 필요하며 인증이 필요한 VOD는 수집하지 않습니다.
+Codex에서는 `$loki`와 공개 다시보기 URL을 함께 보내세요. 준비 결과를 확인한 뒤 `요약 시작`으로 승인해야 작성이 시작됩니다. 정식 전체 설치는 공개 치지직 다시보기, 종료된 YouTube Live 다시보기와 SOOP VOD를 지원합니다. 인증이 필요한 방송은 수집하지 않습니다.
 
 **GPU 없이 사용할 수 있나요?**  
 네. 호환 GPU가 없거나 명시 CPU를 선택하면 가능합니다. Docker에서는 CPU override도 함께 사용하세요. 긴 STT 작업은 처리 시간과 메모리 요구를 고려해야 합니다.
