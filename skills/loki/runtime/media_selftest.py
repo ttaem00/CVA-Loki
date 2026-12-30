@@ -165,7 +165,8 @@ def run(runtime, workspace):
     preserved = {str(path): sha(path) for path in (srt, base, media)}
     spec = dict(vod_info=dict(video_no=video, title="Synthetic media conversation", channel_id="", channel_name="Synthetic",
         duration=20, publish_date="2026-01-01"), source_work_dir=str(source), srt_path=str(srt), media_path=str(media),
-        base_path=str(base), job_id="synthetic-media-" + token,
+
+        base_path=str(base), job_id="synthetic-media-fixture",
         author=dict(thread_id="synthetic-media-fixture", turn_id="fixture-no-model-call", actual_model="unknown"))
     prepared = call("prepare", "--spec", write("spec.json", spec))
     identity = ["--job-root", prepared["job_root"], "--expected-revision", prepared["prepared_revision"]]

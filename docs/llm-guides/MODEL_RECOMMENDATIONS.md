@@ -10,7 +10,7 @@ CVA-Loki does **not** lock you to a single hardcoded model version. Frontier mod
 | **NORMAL** (`--mode normal`) | `480p`, full chat (up to 2,500 pages / 600s), public clips & comments | 30 min | **Flagship Reasoning Tier** (strong long-context structured JSON + Korean nuance) | Default everyday production quality: preserves contra-evidence, distant setups, and D1/D2 causality. |
 | **FULL** (`--mode full`) | `720p`, full chat (up to 5,000 pages / 1,200s), clips, comments, glossary, deterministic 5m `local_chunk_hints` | 60 min | **Highest Reasoning / Frontier Tier** (deep cross-hour synthesis + multimodal cross-check) | Best for 6–12h broadcasts, complex collab timelines, and full creator archive preparation. |
 
-*Separate clocks*: **Prep Time** (`source_acquire.py` download, STT, and optional local embedding indexing) happens **before** authoring and is reported in `prep_time_note`, never subtracted from `authoring_minutes`.
+For an automatic Codex URL handoff, the host uses the returned `authoring_budget` in place of the mode targets above. The local Codex writer uses gpt-6.2-sol at medium effort. Its 90 minutes start at the first explicit `authoring_approved_at`. Setup, collection, transcription and time awaiting approval are accounted for separately. They include writer preparation and submission.
 
 ## 2. Dynamic Host Routing Principles
 

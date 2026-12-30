@@ -32,7 +32,7 @@ import unicodedata
 
 from urllib.parse import quote, unquote, urlparse
 
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .content_info import STATUS_APPROVED, STATUS_DISABLED, ContentInfoStore, count_term_mentions, derive_display_name, normalize_content_payload, normalize_name, normalize_reference_url
 
@@ -269,107 +269,6 @@ def _fetch_single_attempt(url: str, *, timeout_seconds: int = 10) -> tuple[bool,
     if len(text) < 40:
         return False, "content_too_short", ""
     return True, "ok", text
-
-def _fetch_host_bridge_reference(url: str, *, timeout_seconds: int = 22) -> tuple[bool, str, str]:
-    internal = bool(os.environ.get("CHZZ_LINUX_AUTOMATION_OWNER"))
-    candidates: list[str] = []
-    env_url = str(os.environ.get("CVA_HOST_PROVIDER_URL") or "").strip().rstrip("/")
-    if env_url:
-        candidates.append(env_url)
-    candidates.extend([
-        "http://127.0.0.1:8012",
-        "http://host.docker.internal:8012",
-    ])
-    payload = json.dumps({
-        "platform": "public_reference",
-        "config": {"url": url},
-    }).encode("utf-8")
-    last_reason = "host_bridge_unavailable"
-    if internal:
-        candidates = ["http://127.0.0.1:8012"]
-    for base in list(dict.fromkeys(candidates)):
-        req = Request(
-            base + "/automation-source-observe",
-            data=payload,
-            headers={
-                "Host": "127.0.0.1:8012",
-                "Content-Type": "application/json",
-                "X-CHZZ-Provider": "vod-proposals",
-            },
-            method="POST",
-        )
-        if internal:
-            from .content_info_transport import private_content_reference_transport
-            try:
-                req, opener = private_content_reference_transport(req)
-            except (OSError, ValueError, RuntimeError):
-                return False, last_reason, ""
-        else:
-            opener = build_opener(ProxyHandler({}), _SafeRedirectHandler(max_hops=0))
-        try:
-            with opener.open(req, timeout=max(5, int(timeout_seconds))) as resp:
-                data = json.loads(resp.read(1_000_000).decode("utf-8", errors="replace"))
-        except Exception as exc:
-            _LOG.debug("host bridge reference read failed via %s: %s", base, exc)
-            continue
-        if isinstance(data, dict) and data.get("status") == "blocked":
-            return False, str(data.get("reason") or "public_reference_blocked"), ""
-        items = data.get("items") if isinstance(data, dict) else None
-        if isinstance(items, list) and items:
-            row = items[0] if isinstance(items[0], dict) else {}
-            title = str(row.get("title") or "").strip()
-            body = str(row.get("body") or "").strip()
-            combined = f"# {title}\n{body}" if title and not body.startswith("#") else body
-            if _CLOUDFLARE_MARKER_RE.search(combined[:1500]):
-                return False, "cloudflare_or_challenge", ""
-            if _ACCESS_WALL_MARKER_RE.search(combined[:1500]):
-                return False, "access_wall_or_not_found", ""
-            if len(combined.strip()) >= 40:
-                return True, "ok_host_chrome", combined.strip()
-        last_reason = "host_chrome_empty"
-    return False, last_reason, ""
-
-def _fetch_with_chrome_and_host_fallback(url: str, *, timeout_seconds: int = 22) -> tuple[bool, str, str]:
-    """Read public link via HTTP first, then cookie-isolated Chrome / host bridge."""
-    ok, reason, text = _fetch_single_attempt(url, timeout_seconds=min(10, timeout_seconds))
-    if ok:
-        return ok, reason, text
-    if reason in {"blocked_url", "redirect_blocked"}:
-        return False, reason, ""
-    if os.environ.get("LOKI_WORKSPACE"):
-        return False, reason, ""
-    if os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("CVA_ENABLE_CHROME_FALLBACK_IN_TESTS"):
-        return False, reason, ""
-    if os.environ.get("CHZZ_LINUX_AUTOMATION_OWNER"):
-        return _fetch_host_bridge_reference(url, timeout_seconds=timeout_seconds)
-    try:
-        pkg = __package__ or "pipeline"
-        auto_mod = importlib.import_module(f"{pkg}.automation_sources")
-        pub_mod = importlib.import_module(f"{pkg}.automation_sources.public_reference")
-        unavailable_cls = getattr(auto_mod, "SourceUnavailable", RuntimeError)
-        try:
-            rows = pub_mod.read_host({"url": url})
-            if rows and isinstance(rows[0], dict):
-                title = str(rows[0].get("title") or "").strip()
-                body = str(rows[0].get("body") or "").strip()
-                combined = f"# {title}\n{body}" if title and not body.startswith("#") else body
-                if len(combined.strip()) >= 40:
-                    return True, "ok_local_chrome", combined.strip()
-        except unavailable_cls as exc:
-            code = getattr(exc, "code", "") or str(exc)
-            if "challenge" in code:
-                return False, code, ""
-            reason = code
-    except (ImportError, ModuleNotFoundError):
-        pass
-    except Exception:
-        pass
-    if os.path.exists("/.dockerenv") or os.environ.get("CVA_HOST_PROVIDER_URL"):
-        b_ok, b_reason, b_text = _fetch_host_bridge_reference(url, timeout_seconds=timeout_seconds)
-        if b_ok:
-            return True, b_reason, b_text
-        reason = b_reason or reason
-    return False, reason, ""
 
 _EXCLUDED_MEMO_HOSTS = frozenset({
     "localhost", "chzzk.naver.com", "cafe.naver.com", "nid.naver.com",
@@ -1339,7 +1238,9 @@ def extract_content_card_draft(
         if not clean_url:
             raise ValueError("URL 또는 붙여넣을 본문 텍스트 중 하나를 입력해 주세요.")
         source_mode = "public_url"
-        fn = fetcher or _fetch_with_chrome_and_host_fallback
+        from .content_info_transport import fetch_content_reference
+
+        fn = fetcher or fetch_content_reference
         ok, reason, fetched_text = fn(clean_url)
         if not ok:
             return {

@@ -92,7 +92,11 @@ NAV = """<link rel="stylesheet" href="/static/admin/app_shell.css">
     </div>
   </nav>"""
 
-LOCAL_STYLE = '<style>.deep-search-link,#bundleModeBtn,#workspaceMaterials,#editorBriefLink,#vodOutputsLink{display:none!important}</style>'
+LOCAL_STYLE = (
+    '<style>.deep-search-link,#bundleModeBtn,#workspaceMaterials,#editorBriefLink,#vodOutputsLink,'
+    '#reportShareToggle,#reportSharePane,#ctToggleRow,.editor-decision-card.risk,#managerNoteSection,'
+    '#approvalInboxSection,#commentUsefulnessSection,#adminPanel>.admin-caption,#adminPanel>.cockpit-flow{display:none!important}</style>'
+)
 
 _FONT_LINK = re.compile(r'^[ \t]*<link\b(?=[^>]*\bhref=["\']https://fonts\.(?:googleapis|gstatic)\.com(?:[/:"\']))[^>]*>\r?\n?', re.IGNORECASE | re.MULTILINE)
 

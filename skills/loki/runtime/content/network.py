@@ -41,7 +41,7 @@ def public_url(value):
     return str(value)
 
 @contextmanager
-def public_requests(max_bytes, max_seconds):
+def public_requests(max_bytes, max_seconds, request_seconds=None):
     """Bound this preparation process's existing requests downloader, without host auth."""
     source_root()
     deadline, used, lock = time.monotonic() + max_seconds, [0], threading.Lock()
@@ -69,6 +69,9 @@ def public_requests(max_bytes, max_seconds):
         for _ in range(4):
             check()
             public_url(request.url)
+            if request_seconds is not None:
+                remaining = max(0.001, deadline - time.monotonic())
+                kwargs["timeout"] = min(remaining, request_seconds)
             try:
                 response = original_send(session, request, **kwargs)
             except requests.RequestException as error:

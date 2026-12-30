@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from contextvars import ContextVar
+from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlencode, urlsplit
 import hashlib
 import json
 import math
@@ -53,11 +56,14 @@ def owned(root, value):
     return result
 
 
-def save(path, value):
+def save(path, value, *, compact=False):
     """Atomically update only this acquisition's own checkpoint/receipt."""
     temporary = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
     with temporary.open("x", encoding="utf-8", newline="\n") as stream:
-        json.dump(value, stream, ensure_ascii=False, indent=2)
+        if compact:
+            json.dump(value, stream, ensure_ascii=False, separators=(",", ":"))
+        else:
+            json.dump(value, stream, ensure_ascii=False, indent=2)
     os.replace(temporary, path)
 
 
@@ -164,11 +170,28 @@ def collect_chat(network, video, duration, target, *, max_pages=20000, max_secon
         try:
             saved = json.loads(ckpt_path.read_text(encoding="utf-8"))
             if saved.get("video_no") == video and isinstance(saved.get("rows"), list):
-                rows = saved["rows"]
+                for r in saved["rows"]:
+                    row = dict(ms=r["ms"], msg=r["msg"])
+                    uid = r.get("uid")
+                    if type(uid) is int and 0 < uid <= len(saved["rows"]):
+                        row["uid"] = uid
+                    rows.append(row)
                 cursor = int(saved.get("cursor", 0))
                 skipped = int(saved.get("skipped", 0))
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, KeyError):
             rows, cursor, skipped = [], 0, 0
+
+
+    viewers, prior_windows = {}, {}
+    prior_max = 0
+    if rows:
+        from pipeline.chat_analyzer import WINDOW_SEC
+
+        width = WINDOW_SEC * 1000
+        for row in rows:
+            if "uid" in row:
+                prior_max = max(prior_max, row["uid"])
+                prior_windows.setdefault(row["ms"] // width, []).append(row)
     started = time.monotonic()
     status = "unavailable"
     try:
@@ -178,14 +201,29 @@ def collect_chat(network, video, duration, target, *, max_pages=20000, max_secon
             seen.add(cursor)
             data = json.loads(network.public_document("https://api.chzzk.naver.com/service/v1/videos/" + video
                                                      + "/chats?playerMessageTime=" + str(cursor)))
-            content = data.get("content") or {}
-            if data.get("code") != 200:
+            content = data.get("content") if isinstance(data, dict) else None
+            if (not isinstance(content, dict) or data.get("code") != 200
+                    or str(content.get("videoNo", video)) != video):
                 break
-            page = content.get("videoChats") or []
+            page = content.get("videoChats")
+            if not isinstance(page, list):
+                break
             for item in page:
+                if not isinstance(item, dict):
+                    skipped += 1
+                    continue
                 ms = item.get("playerMessageTime")
                 if type(ms) in (int, float) and math.isfinite(ms) and 0 <= ms <= duration * 1000:
-                    rows.append(dict(ms=int(ms), msg=str(item.get("content") or "")[:2000]))
+                    row = dict(ms=int(ms), msg=str(item.get("content") or "")[:2000])
+
+
+                    if prior_windows:
+                        for prior in prior_windows.pop(row["ms"] // width, ()):
+                            prior.pop("uid")
+                    key = item.get("userIdHash")
+                    if isinstance(key, str) and re.fullmatch(r"[0-9a-fA-F]{32}", key):
+                        row["uid"] = viewers.setdefault(key.lower(), prior_max + len(viewers) + 1)
+                    rows.append(row)
                 else:
                     skipped += 1
             next_cursor = content.get("nextPlayerMessageTime")
@@ -205,7 +243,7 @@ def collect_chat(network, video, duration, target, *, max_pages=20000, max_secon
                 pass
     if status != "complete":
         status = "partial" if rows else "unavailable"
-    save(target, rows)
+    save(target, rows, compact=True)
     save(meta_path, dict(status=status, video_no=video, message_count=len(rows), clock_basis="vod_player_time",
                          unbound_clock_count=skipped))
     if ckpt_path.is_file():
@@ -213,70 +251,200 @@ def collect_chat(network, video, duration, target, *, max_pages=20000, max_secon
             ckpt_path.unlink()
         except OSError:
             pass
-    return dict(status=status, path=str(target), meta_path=str(meta_path))
+    return dict(status=status, path=str(target), meta_path=str(meta_path),
+                message_count=len(rows), unbound_clock_count=skipped)
 
 
-def collect_clips(network, video, channel_id, target):
-    """Optional anonymous CHZZK clips; never blocks source preparation."""
+def _broadcast_time(value):
+    """CHZZK's public listing omits the UTC+09:00 suffix on local timestamps."""
+    stamp = datetime.fromisoformat(str(value))
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone(timedelta(hours=9)))
+
+
+def _clip_offset(network, row, video, duration):
+
+
+    uid, media = row["clipUID"], row.get("videoId")
+    if not isinstance(media, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", media):
+        return None
+    url = ("https://api-videohub.naver.com/shortformhub/feeds/v3/card"
+           f"?serviceType=CHZZK&seedMediaId={media}&mediaType=VOD")
+    card = json.loads(network.public_document(url))["card"]
+    content = card["content"]
+    if (content.get("serviceType"), content.get("contentId"), content.get("mediaId")) != ("CHZZK", uid, media):
+        return None
+    anchors = set()
+    for banner in card.get("shortFormBanners") or []:
+        if not isinstance(banner, dict) or not isinstance(banner.get("link"), str):
+            continue
+        link = urlsplit(banner["link"])
+        if (link.scheme, link.netloc, link.path) != ("https", "chzzk.naver.com", "/video/" + video):
+            continue
+        times = parse_qs(link.query, keep_blank_values=True, max_num_fields=32).get("currentTime", [])
+        if len(times) != 1 or not re.fullmatch(r"[0-9]{1,8}", times[0]) or int(times[0]) >= duration:
+            return None
+        anchors.add(int(times[0]))
+    return anchors.pop() if len(anchors) == 1 else None
+
+
+def _clip_candidates(network, channel, start, end):
+    url = f"https://api.chzzk.naver.com/service/v1/channels/{channel}/clips"
+    cursor, seen, candidates = {}, set(), {}
+    scanned = invalid = 0
+    for _ in range(120):
+        query = urlencode(dict(filterType="ALL", orderType="RECENT", size=30, **cursor))
+        data = json.loads(network.public_document(url + "?" + query))
+        content = data["content"]
+        rows = content.get("data", content.get("clipList"))
+        if data["code"] != 200 or not isinstance(rows, list) or len(rows) > 30:
+            raise ValueError("loki_clip_page")
+        older = False
+        for row in rows:
+            scanned += 1
+            try:
+                created = _broadcast_time(row.get("createdDate"))
+            except (AttributeError, TypeError, ValueError, OverflowError):
+                invalid += 1
+                continue
+            older |= created < start
+            if not start <= created <= end:
+                continue
+            uid = row.get("clipUID")
+            if (isinstance(uid, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", uid)
+                    and row.get("ownerChannelId") == channel and not row.get("adult")
+                    and not row.get("privateUserBlock") and row.get("blindType") in (None, "", "NONE")
+                    and type(row.get("duration")) is int and row["duration"] > 0):
+                candidates.setdefault(uid, row)
+            else:
+                invalid += 1
+        following = (content.get("page") or {}).get("next")
+        if older or not following:
+            return list(candidates.values()), scanned, invalid, bool(invalid or (not older and len(rows) == 30))
+        token = following.get("clipUID")
+        if not rows or not isinstance(token, str) or not token or token in seen:
+            break
+        seen.add(token)
+        cursor = {k: following[k] for k in ("clipUID", "readCount", "createdDate") if following.get(k) is not None}
+    return list(candidates.values()), scanned, invalid, True
+
+
+_SOURCE_ERRORS = (ValueError, OSError, RuntimeError, KeyError, TypeError, AttributeError, OverflowError)
+
+
+def collect_clips(network, video, channel_id, target, *, start_at=None, duration=None):
+    """Keep only bounded, same-broadcast clip metadata, never media or another VOD's rows."""
     if target.exists() or target.is_symlink():
         return dict(status="preserved_existing", path=str(target))
+    try:
+        if (not re.fullmatch(r"[a-f0-9]{32}", channel_id or "") or type(duration) not in (int, float)
+                or not 0 < duration <= 86400):
+            raise ValueError("loki_clip_window")
+        start = _broadcast_time(start_at)
+        end = start + timedelta(seconds=duration, hours=1)
+        rows, scanned, invalid, partial = _clip_candidates(network, channel_id, start, end)
+    except _SOURCE_ERRORS:
+        return dict(status="unavailable", clip_count=0)
     clips = []
-    status = "unavailable"
-    try:
-        url = f"https://api.chzzk.naver.com/service/v1/videos/{video}/clips?orderType=POPULAR&size=50"
-        data = json.loads(network.public_document(url))
-        if data.get("code") == 200:
-            items = ((data.get("content") or {}).get("data")) or []
-            for row in items:
-                if not isinstance(row, dict):
+
+    if len(rows) > 120:
+        partial = True
+        pool = [rows[i * (len(rows) - 1) // 119] for i in range(120)]
+    else:
+        pool = rows
+    def resolve(row):
+        try:
+            return _clip_offset(network, row, video, duration), False
+        except _SOURCE_ERRORS:
+            return None, True
+
+    failed = 0
+
+
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        for base in range(0, len(pool), 3):
+            batch = pool[base:base + 3]
+            for row, (offset, error) in zip(batch, executor.map(resolve, batch)):
+                failed += error
+                if offset is None or offset + row["duration"] > duration:
                     continue
-                clips.append(dict(
-                    clip_uid=str(row.get("clipUID") or ""),
-                    title=str(row.get("clipTitle") or "")[:300],
-                    duration_sec=row.get("duration"),
-                    read_count=int(row.get("readCount") or 0),
-                    created_date=row.get("createdDate"),
-                    video_no=video,
-                ))
-            status = "ready" if clips else "no_clips"
-    except (ValueError, OSError, RuntimeError, PermissionError):
-        status = "unavailable"
-    payload = dict(video_no=video, channel_id=channel_id or "", status=status,
-                   order_type="POPULAR", clips=clips)
-    save(target, payload)
-    return dict(status=status, path=str(target), clip_count=len(clips))
+                clips.append(dict(clip_uid=row["clipUID"], title=str(row.get("clipTitle") or "")[:300],
+                    duration=row["duration"], read_count=max(0, row["readCount"]) if type(row.get("readCount")) is int else 0,
+                    created_date=row["createdDate"], video_no=video, offset_sec=offset, offset_status="ok",
+                    source_vod_duration_sec=int(duration), creation_window_status="in_window"))
+            if failed >= 3:
+                break
+    clips.sort(key=lambda clip: (clip["offset_sec"], clip["clip_uid"]))
+    status = ("partial" if partial or failed or len(rows) != len(clips) else "ok" if clips else "no_clips")
+    if failed and not clips:
+        return dict(status="unavailable", clip_count=0)
+    save(target, dict(schema_version=4, video_no=video, channel_id=channel_id,
+        status="ok" if clips else status, acquisition_status=status,
+        fetched_at=datetime.now(timezone.utc).isoformat(), filter_type="ALL", order_type="RECENT",
+        window_start_at=start.isoformat(), window_end_at=end.isoformat(), window_status="ok",
+        raw_clip_count=scanned, window_candidate_count=len(rows), excluded_invalid_date_count=invalid,
+        excluded_unverified_count=len(rows)-len(clips), total=len(clips), with_offset=len(clips), clips=clips))
+    return dict(status="ready" if status == "ok" else status, path=str(target), clip_count=len(clips))
 
 
-def collect_timeline_comments(network, video, target):
-    """Optional anonymous CHZZK VOD comments with timestamps; never blocks preparation."""
+def collect_timeline_comments(network, video, target, *, duration=86400):
+    """Collect public posts, then use the same selection and private cache as the server."""
+    from pipeline import timeline_comment_collector as timeline
     if target.exists() or target.is_symlink():
         return dict(status="preserved_existing", path=str(target))
-    comments = []
-    status = "unavailable"
+    url = ("https://apis.naver.com/nng_main/nng_comment_api/v1/type/STREAMING_VIDEO"
+           f"/id/{video}/comments")
+    rows, seen, offset, partial = [], set(), 0, False
     try:
-        url = f"https://api.chzzk.naver.com/service/v1/videos/{video}/comments?size=50&sort=POPULAR"
-        data = json.loads(network.public_document(url))
-        if data.get("code") == 200:
-            items = ((data.get("content") or {}).get("data")) or []
-            for row in items:
-                comment = row.get("comment") if isinstance(row, dict) else None
-                if not isinstance(comment, dict):
-                    continue
-                text = str(comment.get("content") or "").strip()
-                if text:
-                    comments.append(dict(
-                        comment_id=str(comment.get("commentId") or ""),
-                        content=text[:4000],
-                        like_count=int(comment.get("likeCount") or 0),
-                        created_date=comment.get("createdDate"),
-                    ))
-            status = "ready" if comments else "no_timeline_comments"
-    except (ValueError, OSError, RuntimeError, PermissionError):
-        status = "unavailable"
-    payload = dict(video_no=video, source_url=f"https://chzzk.naver.com/video/{video}",
-                   status=status, comments=comments)
-    save(target, payload)
-    return dict(status=status, path=str(target), comment_count=len(comments))
+        for index in range(4):
+            query = f"?limit=30&offset={offset}&orderType=POPULAR&pagingType=PAGE"
+            content = json.loads(network.public_document(url + query))["content"]
+            page = content["comments"]["data"]
+            top = (content.get("bestComments") or []) if index == 0 else []
+            if not isinstance(page, list) or not isinstance(top, list):
+                raise ValueError("loki_comment_page")
+            for entry in top + page:
+                post = entry["comment"]
+                replies = entry.get("replyComments") or []
+                if not isinstance(replies, list):
+                    raise ValueError("loki_comment_replies")
+                partial |= int(post.get("replyCount") or 0) > len(replies)
+                for item in [entry, *replies]:
+                    comment = item["comment"]
+                    body = comment["content"]
+                    if not isinstance(body, str):
+                        raise ValueError("loki_comment_body")
+                    key = " ".join(body.split()).casefold()
+                    if not key or key in seen:
+                        continue
+                    seen.add(key)
+                    times = timeline.extract_timecodes(body)
+                    if any(not 0 <= timeline.timecode_to_seconds(t) < duration for t in times):
+                        continue
+                    if len(body) > 4000 or len(seen) > 160:
+                        partial = True
+                        continue
+                    rows.append(dict(text=body, like_count=(item.get("buffNerf") or {}).get("buffCount"),
+                                     reply_count=comment.get("replyCount"), source_order=len(rows)+1))
+            offset += len(page)
+            if len(page) < 30 or offset >= int(content["comments"].get("commentCount", offset + 1)):
+                break
+        else:
+            partial = True
+    except _SOURCE_ERRORS:
+        if not rows:
+            return dict(status="unavailable", comment_count=0)
+        partial = True
+    comments, learning = timeline.select_timeline_comments_with_learning(rows, platform="chzzk", max_selected=3)
+    status = "partial" if partial else "ok" if comments else "no_timeline_comments"
+    bundle = timeline.TimelineCommentBundle(
+        video_no=video, source_url=f"https://chzzk.naver.com/video/{video}", status="ok" if comments else status,
+        fetched_at=datetime.now(timezone.utc).isoformat(), total_comments_seen=len(seen),
+        timeline_comment_count=sum(bool(timeline.extract_timecodes(r["text"])) for r in rows),
+        comments=comments, selected_count=len(comments), candidate_learning=learning)
+    bundle.anchors = timeline.build_private_timeline_anchors_for_bundle(bundle)
+
+    save(target, dict(timeline._bundle_to_json(bundle), acquisition_status=status))
+    return dict(status="ready" if status == "ok" else status, path=str(target), comment_count=len(comments))
 
 
 def _move_stt_intermediates(root, source, attempt, media, *, variant=""):
@@ -298,6 +466,81 @@ def _move_stt_intermediates(root, source, attempt, media, *, variant=""):
         part.rename(target)
 
 
+def source_folder(root, work, video, *, max_input_bytes=None):
+    """Preserve loose inputs. Only a verified projection may reach a new URL job."""
+    folder = owned(root, work / video)
+    if not video.isdecimal() or (folder / ".loki-source-preparation.json").exists():
+        return folder
+    child = owned(root, folder / ".loki-input" / video)
+    if (child / ".loki-source-preparation.json").is_file():
+        return child
+    names = (video + "_chat.log.json", video + "_chat.log.meta.json", video + "_chat.log.checkpoint.json",
+             "user_clips.json", "timeline_comments.json", video + "_context.md", "content_pack.json")
+    local_video = list(folder.glob("*.mp4"))
+    has_mapping = (folder / (video + "_live_vod_source.live-vod-source.json")).is_file()
+
+
+    if ((local_video and (not has_mapping or len(local_video) > 1 or max_input_bytes is None
+                          or local_video[0].is_symlink() or local_video[0].stat().st_size > max_input_bytes))
+            or any((folder / name).exists() or (folder / name).is_symlink() for name in names)):
+        if child.exists() and any(child.iterdir()):
+            raise ValueError("loki_unowned_input_preserved")
+        return child
+    return folder
+
+
+def prepare_spec_digest(path):
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    data.pop("author", None)
+    return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def support_hashes(source, attempt):
+    paths = (source / (source.name + "_chat.log.json"), source / (source.name + "_chat.log.meta.json"),
+             source / "user_clips.json", source / "timeline_comments.json", attempt / "source.subtitle_timing.json",
+             source / (source.name + "_context.md"), source / "content_pack.json")
+    return {p.relative_to(source).as_posix(): digest(owned(source, p)) for p in paths if p.is_file()}
+
+
+def _reuse_assets(state, source, attempt, found, labels, media, *, speech):
+    """Materialize only bound originals, before the normal missing-item branches."""
+    from source_reuse import copy_verified
+    used = state.setdefault("reused", {})
+    if "media" in found and found["media"][1] == state["media"]["sha256"]:
+        used.setdefault("media", labels["media"])
+    if speech and "srt" in found and "speech" not in state:
+        target = attempt / "source.srt"
+        copy_verified(found["srt"], target)
+        state["srt_sha256"] = found["srt"][1]
+        state["speech"] = dict(status="ready", srt_path=str(target), clock="source_video_seconds",
+                               srt_sha256=state["srt_sha256"], source_sha256=state["media"]["sha256"],
+                               author_model_calls=0, reused=True)
+        used["srt"] = labels["srt"]
+        if ("timing" in found and used.get("media") == used["srt"]
+                and json.loads(found["timing"][0].read_bytes())["source_sha256"] == state["media"]["sha256"]):
+            copy_verified(found["timing"], target.with_suffix(".subtitle_timing.json"))
+    for key, name in (("chat", source.name + "_chat.log.json"),
+                      ("clips", "user_clips.json"), ("timeline_comments", "timeline_comments.json")):
+        target = owned(source, source / name)
+        if key not in found or key in state or target.exists():
+            continue
+        value = found[key]
+        if key == "chat":
+            rows, meta = value
+            sidecar = owned(source, target.with_suffix(".meta.json"))
+            if sidecar.exists():
+                continue
+            save(sidecar, meta)
+            save(target, rows, compact=True)
+            state[key] = dict(meta, path=str(target), meta_path=str(sidecar))
+        else:
+            save(target, value)
+            status = value.get("acquisition_status", value["status"])
+            counts = dict(clip_count=len(value["clips"])) if key == "clips" else dict(comment_count=len(value["comments"]))
+            state[key] = dict(status="ready" if status == "ok" else status, path=str(target), **counts)
+        used[key] = labels[key]
+
+
 def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, glossary_path=None,
         nemotron_turns_enabled=False, frame_sec=None):
     from pipeline.source_platforms import resolve_source
@@ -315,7 +558,7 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
     config = owned(root, root / "loki.json")
     root, work, policy = configuration(config)
     limit = min(policy["max_media_bytes"], 20_000_000_000)
-    source = owned(root, work / video)
+    source = source_folder(root, work, video, max_input_bytes=policy["max_input_bytes"])
     source.mkdir(parents=True, exist_ok=True)
     checkpoint = owned(root, source / ".loki-source-preparation.json")
     lock = source / ".loki-source.lock"
@@ -360,12 +603,21 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
             attempt = owned(root, source / ("source-" + uuid.uuid4().hex[:12]))
             attempt.mkdir()
             state = dict(schema_version=SCHEMA, vod=vod.rstrip("/"), video_no=video, height=height,
-                         attempt_directory=str(attempt), status="preparing")
+                         attempt_directory=str(attempt), status="preparing",
+                         source_calls=dict(download=0, stt=0, chat=0, clips=0, timeline_comments=0))
             save(checkpoint, state)
+
+        def count_call(name, owner=state):
+
+            if "source_calls" in owner:
+                owner["source_calls"][name] += 1
+                save(checkpoint, state)
+
         from content import network
         if not hasattr(network, "public_requests"):
             raise ValueError("loki_source_installed_public_adapter_required")
         from pipeline import downloader
+        found, labels = {}, {}
         if "media" not in state:
             phase = "public_download"
             os.environ["LOKI_SOURCE_PREPARATION"] = str(root)
@@ -381,10 +633,41 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
                         check()
                         if sum(p.stat().st_size for p in attempt.iterdir() if p.is_file()) > limit:
                             raise ValueError("loki_source_media_exceeds_limit")
-                    media = owned(root, downloader.download_vod_media(video, {}, str(attempt), progress_func=progress,
-                        expected_duration_sec=int(duration), target_height=height))
+                    media = None
+                    if video_id:
+                        from source_reuse import locations, find, copy_verified
+
+                        def media_ok(path, fingerprint):
+
+                            local = path.parent == source
+                            imported = owned(root, path if local else attempt / "original.mp4")
+                            if not local:
+                                copy_verified((path, fingerprint), imported)
+                            try:
+                                probe = verify_media(binaries["ffprobe"]["path"], imported, duration)
+                                if ((height < 720 or any(s.get("height", 0) >= height for s in probe["streams"]))
+                                        and downloader._is_valid_media_file(str(imported),
+                                            expected_duration_sec=int(duration), duration_tolerance=.995)):
+                                    return True
+                            except (ValueError, OSError, subprocess.SubprocessError):
+                                pass
+                            if not local:
+                                cache = owned(root, root / ".cache" / "source-preparation" / attempt.name)
+                                cache.mkdir(parents=True, exist_ok=True)
+                                imported.rename(cache / ("rejected-" + uuid.uuid4().hex + ".mp4"))
+                            return False
+
+                        folders = locations(root, source, old_env["LOKI_WORKSPACE"])
+                        found, labels = find(folders, video, dict(metadata, videoId=video_id), limit, media_ok=media_ok)
+                        if "media" in found:
+                            media = owned(root, found["media"][0] if labels["media"] == "current" else attempt / "original.mp4")
+                    if media is None:
+                        count_call("download")
+                        media = owned(root, downloader.download_vod_media(video, {}, str(attempt), progress_func=progress,
+                            expected_duration_sec=int(duration), target_height=height))
             else:
                 from source_adapters import acquire_video
+                count_call("download")
                 acquired = acquire_video(reference, attempt, height=height, max_bytes=limit,
                     max_download_seconds=max_download_seconds, tools=binaries)
                 metadata = acquired["metadata"]
@@ -393,28 +676,51 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
                 if type(duration) not in (int, float) or not math.isfinite(duration) or not 0 < duration <= 86400:
                     raise ValueError("loki_source_duration_unavailable_or_exceeds_limit")
             with download_processes(root, binaries):
-                if not media.is_relative_to(attempt) or media.stat().st_size > limit:
+                if (not media.is_relative_to(attempt) and labels.get("media") != "current") or media.stat().st_size > limit:
                     raise ValueError("loki_source_media_outside_attempt_or_limit")
                 clock = verify_media(binaries["ffprobe"]["path"], media, duration)
                 if reference.platform == "chzzk" and clock.get("format_name") == "mpegts":
+                    if not media.is_relative_to(attempt):
+                        raise ValueError("loki_source_existing_transport_stream_preserved")
                     clock = _remux_transport_stream(binaries, media, duration, limit)
                 if not downloader._is_valid_media_file(str(media), expected_duration_sec=int(duration), duration_tolerance=.995):
                     raise ValueError("loki_source_media_audio_tail_invalid")
                 state.update(media=dict(path=str(media), sha256=digest(media), bytes=media.stat().st_size),
                              metadata=metadata, clock=clock)
+                if found:
+                    _reuse_assets(state, source, attempt, found, labels, media,
+                                  speech=not nemotron_turns_enabled and glossary_path is None)
                 save(checkpoint, state)
         media = owned(root, state["media"]["path"])
-        if not media.is_relative_to(attempt) or digest(media) != state["media"]["sha256"]:
+        local_asset = state.get("reused", {}).get("media") == "current" and media.parent == source
+        if (not local_asset and not media.is_relative_to(attempt)) or digest(media) != state["media"]["sha256"]:
             raise ValueError("loki_source_cached_media_changed")
+        if (reference.platform == "chzzk" and state.get("status") != "ready"
+                and state.get("video_id_sha256") and not {"speech", "chat", "clips", "timeline_comments"} <= state.keys()
+                and phase == "preflight"):
+            from source_reuse import locations, find
+            folders = list(locations(root, source, old_env["LOKI_WORKSPACE"]))
+            if folders:
+                os.environ["LOKI_SOURCE_PREPARATION"] = str(root)
+                with network.public_requests(4_000_000, 30):
+                    video_id, _, _, _, _, metadata = network.NetworkManager.get_video_info(video, {}, public_only=True)
+                if (not video_id or hashlib.sha256(video_id.encode()).hexdigest() != state["video_id_sha256"]
+                        or any(metadata[k] != state["metadata"][k] for k in ("duration", "channelId", "liveOpenDate"))):
+                    raise ValueError("loki_source_resume_identity_changed")
+                found, labels = find(folders, video, dict(metadata, videoId=video_id), limit)
+                _reuse_assets(state, source, attempt, found, labels, media,
+                              speech=not nemotron_turns_enabled and glossary_path is None)
+                save(checkpoint, state)
         if "chat" not in state:
             phase = "public_chat"
             os.environ["LOKI_SOURCE_PREPARATION"] = str(root)
             target = source / (video + "_chat.log.json")
             chat_limits = CHAT_MODE_LIMITS.get(mode) if mode is not None else None
-            chat_timeout = chat_limits["max_seconds"] if chat_limits else 60
+            chat_timeout = chat_limits["max_seconds"] if chat_limits else CHAT_MODE_LIMITS["normal"]["max_seconds"]
             try:
                 if reference.platform == "chzzk":
                     with network.public_requests(limit, chat_timeout):
+                        count_call("chat")
                         if chat_limits:
                             state["chat"] = collect_chat(
                                 network, video, state["metadata"]["duration"], target, **chat_limits)
@@ -422,6 +728,7 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
                             state["chat"] = collect_chat(network, video, state["metadata"]["duration"], target)
                 else:
                     from source_adapters import collect_chat as collect_external_chat
+                    count_call("chat")
                     state["chat"] = collect_external_chat(reference, state["metadata"]["duration"], target,
                         attempt_dir=attempt)
             except (OSError, ValueError, RuntimeError) as error:
@@ -429,23 +736,26 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
                     meta_path=str(target.with_suffix(".meta.json")),
                     error_code="optional_chat_" + type(error).__name__)
             save(checkpoint, state)
-        if mode in {"normal", "full"} and reference.platform == "chzzk":
+        if reference.platform == "chzzk":
             os.environ["LOKI_SOURCE_PREPARATION"] = str(root)
             if "clips" not in state:
                 phase = "public_clips"
                 try:
-                    with network.public_requests(limit, 60):
+                    with network.public_requests(min(limit, 32_000_000), 12 if mode == "lite" else 30, 3):
+                        count_call("clips")
                         state["clips"] = collect_clips(
-                            network, video, state["metadata"].get("channelId"), source / "user_clips.json")
+                            network, video, state["metadata"].get("channelId"), source / "user_clips.json",
+                            start_at=state["metadata"].get("liveOpenDate"), duration=state["metadata"]["duration"])
                 except (OSError, ValueError, RuntimeError) as error:
                     state["clips"] = dict(status="unavailable", error_code="optional_clips_" + type(error).__name__)
                 save(checkpoint, state)
             if "timeline_comments" not in state:
                 phase = "public_comments"
                 try:
-                    with network.public_requests(limit, 60):
+                    with network.public_requests(min(limit, 4_000_000), 6, 3):
+                        count_call("timeline_comments")
                         state["timeline_comments"] = collect_timeline_comments(
-                            network, video, source / "timeline_comments.json")
+                            network, video, source / "timeline_comments.json", duration=state["metadata"]["duration"])
                 except (OSError, ValueError, RuntimeError) as error:
                     state["timeline_comments"] = dict(
                         status="unavailable", error_code="optional_comments_" + type(error).__name__)
@@ -466,19 +776,33 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
         os.environ.pop("LOKI_SOURCE_PREPARATION", None)
         phase = "local_stt"
         variant = ".nemotron" if nemotron_turns_enabled else ""
-        speech_state = state.setdefault("nemotron_turns", {}) if nemotron_turns_enabled else state
+        speech_state = state.setdefault("nemotron_turns", {"source_calls": {"stt": 0}}) if nemotron_turns_enabled else state
         if "speech" not in speech_state:
             from transcribe_source import run as transcribe
             turn_options = {"nemotron_turns_enabled": True} if nemotron_turns_enabled else {}
-            speech_state["speech"] = transcribe(root, media, media.with_name(f"source{variant}.srt"), **turn_options)
-            save(checkpoint, state)
+
+            stt_media = media
+            if local_asset:
+                from source_reuse import copy_verified
+                stt_media = owned(root, attempt / ("stt-" + uuid.uuid4().hex + ".mp4"))
+                copy_verified((media, state["media"]["sha256"]), stt_media)
+            try:
+                count_call("stt", speech_state)
+                speech_state["speech"] = transcribe(root, stt_media, stt_media.with_name(f"source{variant}.srt"),
+                                                    **turn_options)
+                save(checkpoint, state)
+            finally:
+                if local_asset:
+                    stt_media.unlink(missing_ok=True)
+                    _move_stt_intermediates(root, source, attempt, stt_media, variant=variant)
         srt = owned(root, speech_state["speech"]["srt_path"])
         if not srt.is_relative_to(attempt) or (
                 "srt_sha256" in speech_state and digest(srt) != speech_state["srt_sha256"]):
             raise ValueError("loki_source_cached_srt_changed")
         speech_state["srt_sha256"] = digest(srt)
         phase = "source_finalize"
-        _move_stt_intermediates(root, source, attempt, media, variant=variant)
+        if not local_asset:
+            _move_stt_intermediates(root, source, attempt, media, variant=variant)
         metadata = state["metadata"]
         vod_info = dict(video_no=video, title=metadata["title"], channel_id=metadata["channelId"],
             channel_name=metadata["channelName"], duration=math.ceil(state["clock"]["duration_sec"]),
@@ -536,7 +860,20 @@ def run(workspace, vod, *, height=480, max_download_seconds=21600, mode=None, gl
             if author_mode == "current_codex" else
             f"Current {author_mode} must read the prepared originals, author and submit; the session ID is workspace-local, not a platform identity."
         )
+        checks = support_hashes(source, attempt)
+        for key, value in (("prepare_spec_sha256", prepare_spec_digest(template_path)), ("support_hashes", checks)):
+            if speech_state.setdefault(key, value) != value:
+                raise ValueError("loki_source_ready_inputs_changed")
+        if "source_ready_at" not in speech_state:
+            speech_state["source_ready_at"] = time.time()
+            owner = os.environ.get("CODEX_THREAD_ID")
+            if owner:
+                speech_state["source_thread_sha256"] = hashlib.sha256(owner.encode()).hexdigest()
         result = dict(status="ready", schema_version=SCHEMA, video_no=video, workspace=str(root),
+            source_ready_at=speech_state["source_ready_at"], reused=state.get("reused", {}),
+            **({"source_calls": speech_state["source_calls"]} if "source_calls" in speech_state else {}),
+            prepare_spec_sha256=speech_state["prepare_spec_sha256"], support_hashes=checks,
+            **({"source_thread_sha256": speech_state["source_thread_sha256"]} if "source_thread_sha256" in speech_state else {}),
             prepare_spec_path=str(template_path), author_required=author_mode == "current_codex", source_work_dir=str(source),
             media=state["media"], srt_path=str(srt), srt_sha256=speech_state["srt_sha256"], clock=state["clock"],
             speech_receipt=speech_state["speech"].get("receipt_path"), cookies_used=False, model_author_calls=0,

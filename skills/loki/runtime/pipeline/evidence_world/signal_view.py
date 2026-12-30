@@ -237,14 +237,8 @@ def _catalog(service, profile=PROFILE):
                     if (bucket is not None and bucket.get('count') == member.get('count')
                             and type(z_count) in (int, float) and isfinite(z_count)):
                         bucket['z_count'] = z_count
-            stats=dict(peak)
-            stats.pop('laughter_echo_text',None)
-
-
-            stats.pop('peak_members',None)
-            stats['family_peaks'] = {family: {k: v for k, v in member.items() if k != 'laughter_echo_text'}
-                                     for family, member in (stats.get('family_peaks') or {}).items()}
-            for member in stats['family_peaks'].values():
+            stats = chat_peak_overview(peak)
+            for member in stats.get('family_peaks', {}).values():
                 if member.get('user_count_status') != 'observed':
                     for key in list(member):
                         if key.endswith('_user_count') or key == 'laughter_echo_max':
@@ -949,6 +943,16 @@ def handoff(service, exploration_root):
 def request_view(orientation):
     """Keep delivery provenance on disk, with one bounded hint page in input."""
     return {k:orientation[k] for k in ('profile','first_page','remaining_cursors','original_read','meaning_complete')}
+
+def chat_peak_overview(peak):
+    """Leave original wording and detailed member rows behind the existing timed reads."""
+    stats = {k: v for k, v in peak.items() if k not in ('laughter_echo_text', 'peak_members')}
+    if 'family_peaks' in peak:
+        stats['family_peaks'] = {
+            family: {k: v for k, v in member.items() if k != 'laughter_echo_text'}
+            for family, member in (peak['family_peaks'] or {}).items()
+        }
+    return stats
 
 def defer_chat_wording(orientation):
     """Omit eager wording pages from a new writer's imported orientation."""

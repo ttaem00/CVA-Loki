@@ -40,6 +40,9 @@ except ImportError:
     from loki import configuration, contained
 
 MAX_BYTES = 50_000_000
+
+
+MAX_REPORT_BYTES = 128 * 1024 * 1024
 TOKEN = re.compile(r"[a-f0-9]{32}\Z")
 VOD_IDENTITY_FIELDS = frozenset(VODInfo.__dataclass_fields__) | {"channel", "platform", "source_clock"}
 
@@ -108,19 +111,34 @@ class ReviewStore:
             raise ValueError("review_path_outside_workspace")
         return contained(self.root, lexical)
 
-    def _bytes(self, path):
+    def _bounded(self, path, limit):
         path = native_path(self._path(path))
-        if path.stat().st_size > MAX_BYTES:
+        if path.stat().st_size > limit:
             raise ValueError("review_artifact_too_large")
-        return path.read_bytes()
+        return path
 
-    def _read(self, path):
-        return json.loads(self._bytes(path).decode("utf-8-sig"))
+    def _bytes(self, path, *, report=False):
+        limit = MAX_REPORT_BYTES if report else MAX_BYTES
+        path = self._bounded(path, limit)
+        raw = path.read_bytes()
+        if len(raw) > limit:
+            raise ValueError("review_artifact_too_large")
+        return raw
 
-    def _write(self, path, value, *, replace=False):
+    def _family_paths(self, paths):
+        markdown, html, metadata = paths
+        return (self._bounded(markdown, MAX_BYTES), self._bounded(html, MAX_BYTES),
+                self._bounded(metadata, MAX_REPORT_BYTES))
+
+    def _read(self, path, *, report=False):
+        return json.loads(self._bytes(path, report=report).decode("utf-8-sig"))
+
+    def _write(self, path, value, *, replace=False, report=False):
         path = native_path(self._path(path))
         path.parent.mkdir(parents=True, exist_ok=True)
         raw = _json_bytes(value)
+        if len(raw) > (MAX_REPORT_BYTES if report else MAX_BYTES):
+            raise ValueError("review_artifact_too_large")
         if not replace:
             with path.open("xb") as stream:
                 stream.write(raw)
@@ -166,7 +184,7 @@ class ReviewStore:
         paths = [self._path(terminal["paths"][key]) for key in ("markdown", "html", "metadata")]
         if any(path.parent != job / "report" for path in paths):
             raise ValueError("review_source_report_outside_job")
-        raws = [self._bytes(path) for path in paths]
+        raws = [self._bytes(paths[0]), self._bytes(paths[1]), self._bytes(paths[2], report=True)]
         meta = validate_report_artifact_family(*map(native_path, paths))["metadata"]
         return dict(md=raws[0].decode("utf-8"), html=raws[1].decode("utf-8"), meta=meta,
             created_at=datetime.fromtimestamp(native_path(paths[0]).stat().st_mtime, timezone.utc).isoformat(),
@@ -187,9 +205,7 @@ class ReviewStore:
         if state.get("source_sha") != source["source_sha"] or _hash(_json_bytes(state)) != saved.get("state_sha"):
             raise ValueError("review_source_or_revision_changed")
         paths = [folder / (source["base"] + suffix) for suffix in (".md", ".html", "_metadata.json")]
-        for path in paths:
-            self._bytes(path)
-        meta = _original_identity_defaults(validate_report_artifact_family(*map(native_path, paths))["metadata"], source["meta"])
+        meta = _original_identity_defaults(validate_report_artifact_family(*self._family_paths(paths))["metadata"], source["meta"])
         return dict(state, md=self._bytes(paths[0]).decode(), html=self._bytes(paths[1]).decode(), meta=meta,
                     metadata_path=source["metadata_path"])
 
@@ -296,10 +312,13 @@ class ReviewStore:
             context = self._context(job)
             self._expect(report_id, context, payload.get("expected_edit_revision"))
             draft = self._draft(context, payload)
+            if any(len(draft[key].encode("utf-8")) > MAX_BYTES for key in ("md", "html")):
+                raise ValueError("review_artifact_too_large")
             preview = uuid.uuid4().hex
             record = dict(draft, source_sha=context["source_sha"], base=context["base"],
                 parent=context["revision_id"], expected_edit_revision=payload["expected_edit_revision"])
-            self._write(review / "previews" / (preview + ".json"), dict(payload=record, sha256=_hash(_json_bytes(record))))
+            self._write(review / "previews" / (preview + ".json"),
+                        dict(payload=record, sha256=_hash(_json_bytes(record))), report=True)
             projected = self._view(report_id, dict(context, **draft))
             projected["manager_edit_revision"] = payload["expected_edit_revision"]
             return dict(preview_id=preview, revision=payload["expected_edit_revision"],
@@ -308,7 +327,7 @@ class ReviewStore:
     def _preview(self, job, preview_id):
         if not isinstance(preview_id, str) or not TOKEN.fullmatch(preview_id):
             raise ValueError("review_preview_id_invalid")
-        record = self._read(job / "review/previews" / (preview_id + ".json"))
+        record = self._read(job / "review/previews" / (preview_id + ".json"), report=True)
         if _hash(_json_bytes(record["payload"])) != record.get("sha256"):
             raise ValueError("review_preview_changed")
         return record["payload"]
@@ -339,6 +358,7 @@ class ReviewStore:
                 markdown_text=draft["md"], html_text=draft["html"], metadata=deepcopy(draft["meta"]),
                 generation_sequence=old["generation_sequence"] + 1, parent_generation_id=old["generation_id"],
                 authority_revision_id=revision)
+            self._family_paths(paths)
             state = dict(source_sha=context["source_sha"], base=context["base"], revision_id=revision,
                 parent=context["revision_id"], created_at=datetime.now(timezone.utc).isoformat())
             self._write(folder / "state.json", state)
@@ -368,9 +388,7 @@ class ReviewStore:
             state = self._read(job / "review/revisions" / revision / "state.json")
             folder = self._path(job / "review/revisions" / revision)
             paths = [folder / (state["base"] + suffix) for suffix in (".md", ".html", "_metadata.json")]
-            for path in paths:
-                self._bytes(path)
-            meta = validate_report_artifact_family(*map(native_path, paths))["metadata"]
+            meta = validate_report_artifact_family(*self._family_paths(paths))["metadata"]
             context = dict(state, md=self._bytes(folder / (state["base"] + ".md")).decode(),
                            meta=meta)
         else:
@@ -410,9 +428,7 @@ class ReviewStore:
         if state.get("source_sha") != source["source_sha"] or state.get("base") != source["base"]:
             raise ValueError("review_source_or_revision_changed")
         paths = [self._path(folder / (source["base"] + suffix)) for suffix in (".md", ".html", "_metadata.json")]
-        for path in paths:
-            self._bytes(path)
-        meta = _original_identity_defaults(validate_report_artifact_family(*map(native_path, paths))["metadata"], source["meta"])
+        meta = _original_identity_defaults(validate_report_artifact_family(*self._family_paths(paths))["metadata"], source["meta"])
         return dict(state, md=self._bytes(paths[0]).decode(), html=self._bytes(paths[1]).decode(), meta=meta)
 
     def workspace_report(self, base, *, revision_only=False):

@@ -137,7 +137,8 @@ def build_qg1_preview(
                 "evidence_refs": list(selected.get("used_evidence_ids") or []),
             })
         linked_highlight = highlight_by_point.get(projected["id"])
-        if linked_highlight:
+
+        if linked_highlight and not projected["d1_ref"]:
             projected["d1_ref"] = str((linked_highlight.get("d1_refs") or [""])[0])
         points.append(projected)
 

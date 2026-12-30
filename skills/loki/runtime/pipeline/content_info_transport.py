@@ -1,4 +1,6 @@
 """Standalone content-reference transport boundary."""
 
-def private_content_reference_transport(request):
-    raise RuntimeError("host_bridge_unavailable")
+def fetch_content_reference(url: str) -> tuple[bool, str, str]:
+    from .content_info_ingest import _fetch_single_attempt
+
+    return _fetch_single_attempt(url)

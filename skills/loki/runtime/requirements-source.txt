@@ -1,2 +1,2 @@
 pycryptodomex==3.24.1
-yt-dlp[default]==2026.10.26
+yt-dlp[default]==2026.12.12
