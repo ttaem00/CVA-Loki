@@ -47,8 +47,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "d041d868c848f5d64941f9d847a3f2c6a8ba041470d14c5dc253d2e6a35b390d",
-      "bytes": 15224
+      "sha256": "828154eb040e3cd95961da41862f60d2e21467cb769076da06de70280c763104",
+      "bytes": 15643
     },
     {
       "path": "compose.cpu.yaml",
@@ -187,8 +187,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "0cf591a7531dc302f4d408bf767a3b690ed57ce70094e885e0b97610fe887b7a",
-      "bytes": 97451
+      "sha256": "a2bde7039275a06fbe54cea354192668e44bc20930d59e6e271fb3358f60f0eb",
+      "bytes": 92364
     },
     {
       "path": "rules/AGENTS.md",
