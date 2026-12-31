@@ -35,6 +35,7 @@
   <a href="#multi-llm-workflows">멀티 AI 사용법</a> ·
   <a href="#codex-integration">플러그인·스킬·확장</a> ·
   <a href="#verification">설치 확인·업데이트</a> ·
+  <a href="CHANGELOG.md">변경 이력</a> ·
   <a href="#policy">정책 확인</a>
 </p>
 
@@ -597,7 +598,11 @@ docker compose -p my-loki run --build --rm loki
 <a id="source-preparation"></a>
 ## 공개 VOD로 원자료 준비
 
-현재 소스 설치에서는 공개 치지직 VOD, 방송이 끝난 YouTube Live 다시보기 또는 SOOP VOD 한 개를 영상·메타데이터·자막(및 공개 채팅·클립·타임라인 댓글)으로 준비한 뒤 선택한 작성자 AI 흐름에 연결합니다.
+치지직 VOD, 종료된 YouTube 라이브 다시보기, SOOP VOD를 한 편씩 준비합니다. 세 플랫폼 모두 영상과 방송 정보를 확인하고, 공개 채팅을 제공하는 경우 함께 수집합니다.
+
+- **치지직**은 현재 작업공간과 [등록된 자료 경로](skills/loki/references/configuration.md#6-원자료-경로와-실행-기록)에서 같은 방송의 영상과 자막을 검증해 필요한 자료만 새로 준비합니다. 공개 클립과 타임라인 댓글도 확인합니다.
+- **치지직 영상**을 새로 받을 때는 분할 다운로드를 우선하고, 분할 목록을 사용할 수 없으면 제공되는 MP4를 받습니다.
+- **자막**이 필요하면 영상 준비가 끝난 뒤 로컬 Whisper로 전사합니다. 발화별 시각을 보존하고 음성이 이어지는데 자막이 없거나 유난히 짧은 구간은 다시 확인합니다. 여러 사람이 동시에 말한 장면은 원음과 대조하세요.
 
 <details>
 <summary><strong>공개 VOD 준비 명령·모드 옵션·prepare spec 보기</strong></summary>
@@ -677,6 +682,8 @@ CUDA와 BF16을 지원하는 NVIDIA GPU의 전체 설치에서 사용할 수 있
 <details>
 <summary><strong>prepare → 원문 읽기 → 판단·작성 → validate-only → submit 상세 명령 보기</strong></summary>
 
+배경 정보 카드를 추가할 때 `context_pack_prepare.py`는 공개 링크를 한 번만 읽습니다. 접근이 제한되면 브라우저나 별도 서버로 재시도하지 않습니다. 본문을 직접 제공하려면 `--text-file`을 사용하세요.
+
 원문 읽기의 기본 정책은 `balanced_compact_v1`입니다. `balanced_compact_v1`은 원문 문자·시각·원본 해시와 남은 cursor를 보존하면서 반복 부가정보를 줄입니다. 정책 필드가 없는 작업은 저장 당시의 serial 정책으로 재개합니다.
 
 기본 검색은 기존 `lexical`입니다. 새 점수 결합 검색 `hybrid_dbsf_v1`은 **기본 꺼짐·명시 선택**으로 포함하며, 준비 spec의 `search_mode`와 저장된 검색 index 설정으로 선택한 작업에만 적용합니다. `search_mode`·`read_page_policy`는 `loki.json`의 추가 키가 아니라 작업별 준비 spec입니다. 명시한 `lexical`·exact 요청과 기존 작업의 cursor·응답 재사용은 유지합니다. 모델·revision·768차원과 기존 벡터를 임의로 바꾸거나 재계산하지 않습니다. 영상·음성 검색이나 정렬 방식에 이 선택을 일괄 적용하지 않습니다.
@@ -708,6 +715,8 @@ CUDA와 BF16을 지원하는 NVIDIA GPU의 전체 설치에서 사용할 수 있
 <workspace-python> <runtime>/loki.py --config <workspace>/loki.json remember --job-root <job-root> --expected-revision <revision> --note <workspace>/note.json
 <workspace-python> <runtime>/loki.py --config <workspace>/loki.json memory --job-root <job-root> --expected-revision <revision> --query <query>
 ```
+
+초안 저장 결과만 확인하려면 `draft --fields ... --receipt-only`를 사용하세요.
 
 작성자 AI가 이 job의 실제 응답 계약에 맞는 새 JSON을 작성한 뒤 `--validate-only`로 스키마·근거·미반영 메모를 사전 점검하고, 이상이 없으면 최종 제출합니다. Web AI는 `export-pack`/`import-draft`, 로컬 오픈웨이트 모델은 `local_llm_author.py` 경로를 사용할 수 있습니다.
 
@@ -845,72 +854,16 @@ Whisper·Silero·F2 runtime 참조는 `.loki-speech.json`에 별도로 기록합
 <a id="verification"></a>
 ## 설치 확인과 업데이트
 
-설치 후 작업공간의 `installation-result.json`에서 실제 Python·runtime 경로와 장치, 도구 준비 결과를 확인하세요. ChatGPT 자체 Linux에서 사용할 때는 [실행 안내](docs/chatgpt-linux-experiment-plan.md)와 [복사 입력문](docs/chatgpt-linux-experiment-prompt.md)을 참고하세요.
+기본 설치 프로필은 `multimodal`이며 실행 장치는 자동으로 선택됩니다. 작업공간의 `installation-result.json`에서 `status`가 `PASS`, `doctor.status`가 `ready`인지 확인하세요. 같은 파일에 실제 Python과 런타임 경로, 선택된 장치, 도구 준비 결과가 기록됩니다.
 
 <a id="release-version-policy"></a>
-### 버전 정책
+### R3로 업데이트하기
 
-현재 배포본은 **3.0.9.6**이고 수정 빌드 3의 태그는 **v3.0.9.6-r3**입니다. 최초판과 수정 빌드 1·2는 공개 배포를 종료했습니다. [변경 기록](CHANGELOG.md)에서 차이를 확인하고, 기존 원자료와 보고서를 보존하려면 [R3](#quickstart)를 새 작업공간에 설치하세요.
+1. [3.0.9.6 R3 릴리스](https://github.com/ttaem00/CVA-Loki/releases/tag/v3.0.9.6-r3)에서 설치 ZIP과 `SHA256SUMS.txt`를 함께 받으세요. 파일 이름이 같아도 빌드마다 내용이 다를 수 있습니다.
+2. [빠른 시작](#quickstart)에 따라 해시를 확인하고 **새 작업공간**에 설치하세요. 기존 작업공간은 원자료와 보고서를 보존할 수 있도록 그대로 두세요.
+3. 새 작업공간에서 [설치 예시 보고서](#first-report)를 열어 확인하세요. 버전별 차이는 [변경 이력](CHANGELOG.md)에서 볼 수 있습니다.
 
-3.0.9.6 수정 빌드 2는 로컬 Whisper가 인식한 발화별 시각을 보존합니다. 기본 언어는 자동 감지이며 한국어 초기 힌트를 전달하면 한국어를 사용합니다. 첫 전사에서 자막이 비어 있고 음성이 3초 이상 연속으로 감지된 구간은 최대 8초씩 나눠 한 번 더 확인합니다. 12초 이상 음성이 이어지는데 자막이 유난히 짧으면 두 구간으로 나눠 다시 듣고, 기존 문구가 남고 추가 발화가 잡힌 경우에만 바꿉니다. 이 과정은 같은 로컬 모델을 사용합니다. 여러 사람이 동시에 말할 때의 누락이나 오인식이 남을 수 있어 중요한 장면은 원음과 함께 확인하세요.
-
-
-### 3.0.9.6 수정 빌드 1
-
-치지직 전체 다시보기에 분할 재생목록이 있으면 최대 8개 조각을 동시에 받습니다. 분할 목록을 사용할 수 없을 때는 제공되는 MP4를 사용합니다. 영상이 끝까지 준비된 뒤 로컬 음성 전사를 시작합니다.
-
-### 3.0.9.6의 주요 변경
-
-- 장면을 고르고 전후 맥락을 확인하는 원칙과 작성 예시는 3.0.9.5를 유지합니다.
-- 방송 앞부분에 클립이 몰려도 첫 탐색 화면에서 후반 클립을 함께 확인할 수 있습니다.
-- 같은 시각에 같은 자막이 반복될 때 인용할 원문을 구별하고, 영상이 일부 없을 때도 근거가 확인된 하이라이트를 보존합니다.
-- 편집기에서 저장한 보고서를 다시 열 때 시청자 클립 목록을 유지합니다.
-- 초안 저장 결과만 받으려면 `draft --fields ... --receipt-only`를 사용하세요.
-
-### 3.0.9.5의 주요 변경
-
-* 공개 VOD 준비와 로컬 전사에서 `--nemotron-turns`를 선택하면 준비된 Nemotron 3로 익명 화자 전환을 보조합니다. 기본 전사는 Whisper·Silero·F2를 사용합니다.
-
-### 3.0.9.4의 주요 변경
-
-- **콘텐츠 정보 카드 품질 가드 & 카페/메모 무개입 수집 강화**: 로그인 안내·404·빈 껍데기(`새 콘텐츠`)·상점/단축 URL이 `content_cards.json`과 용어집을 오염시키지 않도록 자동 승인 품질 게이트(`is_auto_approvable_content_draft`)를 적용하고, 나무위키 줄바꿈(`_coalesce_broken_wiki_lines`) 및 `upsert_auto_approved` 요약·별칭 최신화를 보강했습니다.
-- **CVA-Dayline v1.1.5 양방향 동기화**: 비마인크래프트·비서버 활동(`봉봉팜 오픈`·`자낳대` 등) 범용 분류·토크 구간 분리와 연동되는 `content_cards.json` ↔ `content_cards.export.json` 계약을 유지합니다.
-
-### 3.0.9.3의 주요 변경
-
-- **선택 기능인 배경 정보 카드** · `context_pack_prepare.py`에 공개 링크를 넣으면 HTTP로 한 번 읽습니다. 접근이 제한되면 브라우저나 별도 서버로 재시도하지 않습니다. 직접 제공할 본문이 있다면 `--text-file`을 사용하세요.
-- **CVA-Dayline 양방향 0-LLM 연동**: `<workspace>/content_cards.json`과 `content_cards.export.json`을 통해 1회차 방송부터 서버·대회·합방 분류를 추가 LLM 호출 없이 동기화합니다.
-- **조건부 이전 요약 회고 (`search_prior_summaries`)**: 스트리머 서버/연속 회차 맥락일 때 시각·현재 인용 자격을 제거한 이전 요약을 최대 2회 배경 참고로 제공합니다.
-
-### 3.0.9.2의 주요 변경 (3.0.9 보완 패치)
-
-- **HTML 다크모드 기본 표시**: 단독 저장 `.html`·공용 웹 화면·검토 UI가 이전 자동 저장 라이트 키나 로컬 스토리지 차단 환경에서도 항상 다크모드로 먼저 열리고, 사용자가 `#themeButton`으로 바꾼 선택만 기억하도록 보정했습니다. 내장 글꼴/썸네일을 위한 `review.py` CSP도 함께 보강했습니다.
-- **4대 CLI 네이티브 매니페스트 & 멀티 LLM 가이드·배너 정비**: `plugin.json`(Antigravity), `.claude-plugin/`(Claude Code), `gemini-extension.json` + `rules/GEMINI.md`(Gemini CLI), `.codex-plugin/`(Codex), `rules/AGENTS.md` 및 `docs/llm-guides/` 4종 가이드를 번들에 정식 포함하고 히어로 배너와 README를 LLM 플러그인 기준으로 개선했습니다.
-- **Web AI 분할 팩 · 무열람 보완 제출 · 로컬 LLM `--model auto` · 짧은 영상 확인 보강**: `export-pack`의 `<stem>_files/`(<=8파일/최대 5파트 분할), `import-draft` 미열람 근거 자동 보완, `local_llm_author.py`(`--model auto`, `--config` 자동 탐색, `<think>` 제거, Ollama `num_ctx=32768`), `short_video_check.py`, `<720p` Windows `PermissionError` 처리를 포함하며, `3.0.9`의 작성 프롬프트와 근거 세계 메커니즘은 그대로 유지합니다.
-
-### 3.0.9의 주요 변경
-
-- 새 보고서 `.html` 파일에 최신 Loki 결과 뷰어를 내장해 브라우저에서 단독으로 바로 열 수 있고, Report Admin에서도 동일하게 편집·재저장합니다.
-- D2 세부 흐름에 주요 질문의 답변·판단이 바뀐 이유·실제 결과를 남기고 발화 전환 경계에 맞추도록 작성 지침을 보완했습니다.
-- 8종 작성자 호스트(`Codex`·`Claude`·`Antigravity`·`Gemini CLI`·`ChatGPT`·`Web AI`·`로컬 LLM`), 3단계 실행 모드(`LITE`/`NORMAL`/`FULL`), `submit --validate-only`, `status --include-read-summary`, Web AI `export-pack`/`import-draft`, 타임라인 댓글·NLE 마커 내보내기를 추가했습니다.
-
-### 3.0.8 ~ 3.0.8.2의 주요 변경
-
-- 검토 UI에서 현재 저장본을 최신 결과 뷰어로 열어 확인·편집·재열기를 수행하고, Highlight 표시용 프레임 추출 경로를 보완했습니다.
-
-### 3.0.7.2의 주요 변경
-
-- 공개 YouTube Live 다시보기와 SOOP VOD의 영상·다시보기 채팅·로컬 자막 준비를 정식 ZIP에 포함했습니다.
-- SOOP 분할 다시보기를 하나의 영상으로 준비하고 파트별 채팅 시각을 전체 영상에 맞춥니다.
-
-### 3.0.7의 주요 변경
-
-- 피크·채팅 신호의 집계와 후보 선택을 보정하고, 종류별 시각·근거·강도를 연결했습니다.
-- 원문 조회에서 반복 검증 비용을 줄이고, 검색·관련 군집에서 실제 원문으로 이어지는 탐색을 연결했습니다.
-- 기존 격자·프레임·로컬 멀티모달 탐색과 같은 출처·시계의 원문을 함께 확인할 수 있습니다.
-- Point 중요도의 이유·색·라벨을 표시하며, 기존 미지정 값과 보고서 저장·재열기를 보존합니다.
-
-**기본 설치는 전체 기능과 GPU 자동 선택입니다.** 사용 중인 환경의 실행 장치와 설치 결과는 `installation-result.json`에서 확인하세요.
+ChatGPT의 Linux 환경을 사용한다면 [실행 안내](docs/chatgpt-linux-experiment-plan.md)와 [복사 입력문](docs/chatgpt-linux-experiment-prompt.md)을 참고하세요.
 
 <details>
 <summary><strong>설치 결과 파일 읽는 법</strong></summary>
