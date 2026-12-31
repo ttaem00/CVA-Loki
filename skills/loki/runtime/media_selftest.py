@@ -168,6 +168,10 @@ def run(runtime, workspace):
 
         base_path=str(base), job_id="synthetic-media-fixture",
         author=dict(thread_id="synthetic-media-fixture", turn_id="fixture-no-model-call", actual_model="unknown"))
+    author_mode = policy.get("author_mode", "current_codex")
+    if author_mode != "current_codex":
+        spec["author"] = dict(host=author_mode.removeprefix("current_"), session_id=uuid.uuid4().hex,
+            actual_model="unknown", identity_basis="workspace_local")
     prepared = call("prepare", "--spec", write("spec.json", spec))
     identity = ["--job-root", prepared["job_root"], "--expected-revision", prepared["prepared_revision"]]
     envelope = dict(schema_version="ew.tool.v1", source_id=prepared["source_id"], world_revision=prepared["world_revision"],

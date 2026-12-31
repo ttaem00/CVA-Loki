@@ -2,20 +2,15 @@
 
 CVA-Loki ships native support for `@google/gemini-cli` (`gemini-extension.json`, `rules/GEMINI.md`, the `loki` agent skill under `skills/loki/SKILL.md`, and extension policy rules in `policies/loki-author.toml`).
 
-## 1. Install the Gemini CLI Extension
+## 1. Install the workspace skill
 
-Link or install the extension directly from the bundle root (or GitHub repo) via the Gemini CLI:
-
-```sh
-gemini extensions validate <bundle-root>
-gemini extensions install <bundle-root> --consent --skip-settings
-```
-
-And initialize your separate user-owned workspace & runtime (use `--mode setup` for full offline speech/embedding setup, or `--mode skill` to link an existing workspace):
+From the extracted folder containing both `release-manifest.json` and `install.py`, run this once. Keep any existing workspace in place.
 
 ```sh
 python install.py --workspace ../loki-gemini-workspace --mode skill --author-mode current_gemini_cli
 ```
+
+Open the new workspace in Gemini CLI and refer to `.agents/skills/loki/SKILL.md`. For the first run, use `--author-mode current_gemini_cli`. Gemini CLI handles authoring directly. If you also want the native extension, see the [extension instructions](../../README.md#codex-integration).
 
 Inside a Gemini CLI session, invoke the `loki` skill and specify your mode (`--mode lite`, `--mode normal`, or `--mode full`):
 - **LITE** (`--mode lite`) — 360p fast prep, Warm-Only vector index, 15m budget
@@ -40,11 +35,10 @@ priority = 100
 
 When STT + static `read_frames` images cannot resolve an action/motion or ambiguous audio scene inside a **<= 60 second** window, you can optionally run `runtime/short_video_check.py`:
 
-```sh
-python <runtime>/short_video_check.py ^
-  --video <workspace>/work/<video_no>/source.mp4 ^
-  --start-sec 120 --end-sec 145 ^
-  --question "Did the player clear the boss phase before time expired?"
+Check the plan locally before deciding whether to send a clip to an external service. Only send material you are authorized to share.
+
+```text
+<workspace-python> <runtime>/short_video_check.py --config <workspace>/loki.json --job-root <job-root> --media <workspace>/work/<video_no>/source.mp4 --start-sec 120 --end-sec 145 --question "Did the player clear the boss phase before time expired?" --dry-run
 ```
 
 - **Zero model lock-in**: Default model is `None` (defers to your `gemini-api` CLI configuration). Override on demand with `--model <model-name>` or env `LOKI_SHORT_VIDEO_MODEL`.

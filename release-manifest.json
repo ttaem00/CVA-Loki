@@ -46,9 +46,14 @@
       "bytes": 355
     },
     {
+      "path": "AGENTS.md",
+      "sha256": "3f652be35bdd48c622b434da0fc0c74c00b33aa8b6aa15b7a0bee310b962a119",
+      "bytes": 3890
+    },
+    {
       "path": "CHANGELOG.md",
-      "sha256": "828154eb040e3cd95961da41862f60d2e21467cb769076da06de70280c763104",
-      "bytes": 15643
+      "sha256": "8f13a4989bb5bc2d3a41f7128bc04ffbf458e01aee32bc0d5140e06f015de400",
+      "bytes": 16631
     },
     {
       "path": "compose.cpu.yaml",
@@ -132,13 +137,13 @@
     },
     {
       "path": "docs/llm-guides/GEMINI_CLI_SETUP.md",
-      "sha256": "72f8a0e6a78ee951ac826744332a9daab5fe9056af18413fae984d2d50c00dba",
-      "bytes": 2941
+      "sha256": "d85adcdd6acb2bc732f554ae11ed24620ad1555a86cb11569ee48e52f9fb7e32",
+      "bytes": 3175
     },
     {
       "path": "docs/llm-guides/LOCAL_LLM_GUIDE.md",
-      "sha256": "492b0e7538775a5bc072fbaa733adb6386abdfa344dee4131a251ceefcfa4fb0",
-      "bytes": 2846
+      "sha256": "c84f4a5a8a65cf6dfe25bf91b0636d489356d3ec4b0fa0c4292276ed71faf497",
+      "bytes": 3001
     },
     {
       "path": "docs/llm-guides/MODEL_RECOMMENDATIONS.md",
@@ -147,8 +152,8 @@
     },
     {
       "path": "docs/llm-guides/WEB_PACK_WORKFLOW.md",
-      "sha256": "722678248780a67c72035101dc3e03d975c46f49fc9336948e05f24ed596dd4c",
-      "bytes": 4524
+      "sha256": "1239a3d0b6f379ef58316b64902f97831d6609325b009eca3789c220b861a90a",
+      "bytes": 4994
     },
     {
       "path": "gemini-extension.json",
@@ -157,8 +162,13 @@
     },
     {
       "path": "install.py",
-      "sha256": "9d22e0e1223474cef326e9666e0dcdbb8ab83375bbd324882931d9203c18f8fd",
-      "bytes": 23437
+      "sha256": "dc0e41ebe20007e484a31e1fbcd8b74fc3f71a6ce973efb318280404be5a18a2",
+      "bytes": 23360
+    },
+    {
+      "path": "GEMINI.md",
+      "sha256": "8603fb7248828157d26ae267128100ce0bd2060c0a28235b2e8c5770c75575e5",
+      "bytes": 259
     },
     {
       "path": "LICENSE",
@@ -187,8 +197,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "f570e4962e8b2997e28328ee16dbbca2cbf889bd6ff36dda2c38e432c6c36171",
-      "bytes": 93487
+      "sha256": "8fdc669a41c75ee779c8bd4752df2e4ba7195920b980a828c7a65411ba416d98",
+      "bytes": 97157
     },
     {
       "path": "rules/AGENTS.md",
@@ -337,8 +347,8 @@
     },
     {
       "path": "skills/loki/runtime/install.py",
-      "sha256": "9d22e0e1223474cef326e9666e0dcdbb8ab83375bbd324882931d9203c18f8fd",
-      "bytes": 23437
+      "sha256": "dc0e41ebe20007e484a31e1fbcd8b74fc3f71a6ce973efb318280404be5a18a2",
+      "bytes": 23360
     },
     {
       "path": "skills/loki/runtime/Invoke-Loki.ps1",
@@ -377,8 +387,8 @@
     },
     {
       "path": "skills/loki/runtime/media_selftest.py",
-      "sha256": "e163eb5e36c77fd415095c2d4dd87fdd2e7df3d747498df1c0e8d7d5af23397c",
-      "bytes": 19757
+      "sha256": "a105ea4535bc4b4078ea47bd6020ef343f6d555876566b40a84227aa2e0e083c",
+      "bytes": 20029
     },
     {
       "path": "skills/loki/runtime/merge.py",
@@ -1737,7 +1747,7 @@
     },
     {
       "path": "skills/loki/runtime/source-manifest.json",
-      "sha256": "9391673a453e67cc77924c3ee6f5969cd06594e0fabe40c092f7e2bbd64fcccd",
+      "sha256": "98512a99d091e95043da0cdfa180dfe830b0571084db03503c7256b258164189",
       "bytes": 334175
     },
     {

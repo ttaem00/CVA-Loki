@@ -9350,7 +9350,7 @@
     {
       "source_path": "install.py",
       "source_sha256": "ece8c14b42daae13d078ce1119fae87363f12078b778177e5ca27477c961eed6",
-      "export_sha256": "9d22e0e1223474cef326e9666e0dcdbb8ab83375bbd324882931d9203c18f8fd",
+      "export_sha256": "dc0e41ebe20007e484a31e1fbcd8b74fc3f71a6ce973efb318280404be5a18a2",
       "origin": "release_support",
       "extracted_sha256": "ece8c14b42daae13d078ce1119fae87363f12078b778177e5ca27477c961eed6",
       "export_policy": "public-commentary-v1"
@@ -9398,7 +9398,7 @@
     {
       "source_path": "media_selftest.py",
       "source_sha256": "d8fc32488d0a474b00ba4943ac0f9ef8a05cb002f72fbc18fd0e6930c8adf6f7",
-      "export_sha256": "e163eb5e36c77fd415095c2d4dd87fdd2e7df3d747498df1c0e8d7d5af23397c",
+      "export_sha256": "a105ea4535bc4b4078ea47bd6020ef343f6d555876566b40a84227aa2e0e083c",
       "origin": "release_support",
       "extracted_sha256": "d8fc32488d0a474b00ba4943ac0f9ef8a05cb002f72fbc18fd0e6930c8adf6f7",
       "export_policy": "public-commentary-v1"
