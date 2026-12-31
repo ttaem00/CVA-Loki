@@ -1,9 +1,10 @@
 <p align="center">
   <strong>3.0.9.6 R3</strong> ·
+  <a href="#quickstart"><strong>처음 설치하기</strong></a> ·
   <a href="https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/CVA-Loki-3.0.9.6.zip"><strong>설치 ZIP 다운로드</strong></a> ·
   <a href="https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
-  <a href="#quickstart">처음 설치하기</a> ·
-  <a href="#first-report">결과 예시와 열기</a>
+  <a href="#first-report">결과 예시와 열기</a><br />
+  ZIP에 동봉된 문서는 발행 당시 버전입니다. <a href="#quickstart">현재 설치 순서</a>를 확인하세요.
 </p>
 
 <p align="center">
@@ -88,36 +89,54 @@ YouTube·SOOP 로고도 공식 원본의 형태·색상·비율을 유지합니�
 
 ### Windows에서 Codex로 첫 방송 요약하기
 
-**준비물**은 Python 3.12와 venv, PowerShell 7, ChatGPT로 로그인한 Codex CLI, 인터넷 연결과 영상·모델을 저장할 여유 공간입니다. 승인형 작성에는 `gpt-6.2-sol` medium과 Windows의 MXC 격리 환경이 필요합니다. [다른 AI와 Docker 설치](#install-options)도 지원하며, 아래 두 대화 절차는 Codex에서 확인했습니다.
+> [!IMPORTANT]
+> **ZIP 안의 파일은 그대로 두세요.** 설치기가 README와 변경 이력을 포함해 파일의 무결성을 확인합니다. 최신 문서는 이 페이지에서 읽고, 압축을 푼 폴더에 덮어쓰지 마세요.
 
-**1. 같은 R3 릴리스의 두 파일을 받으세요.** [설치 ZIP](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/CVA-Loki-3.0.9.6.zip)과 [SHA256SUMS.txt](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/SHA256SUMS.txt)를 빈 폴더에 저장하세요. GitHub의 `Code → Download ZIP`과 `Source code`는 소스 보관용입니다. 이전 빌드와 설치 파일 이름이 같으므로 다운로드 폴더에서 PowerShell을 열고 확인하세요.
+- **설치 전**에 Python 3.11 이상(3.12 권장)과 venv, PowerShell 7, 인터넷 연결, 영상과 모델을 저장할 여유 공간을 준비하세요.
+- **요약을 작성하려면** ChatGPT로 로그인한 Codex CLI와 Windows의 MXC 격리 환경이 필요합니다. 승인 후 작성자는 `gpt-6.2-sol` medium을 사용합니다.
+
+[다른 AI와 Docker 설치](#install-options) · [이미 설치한 경우 방송 준비부터 시작](#start-vod)
+
+**1. 설치 파일 받기**
+
+[설치 ZIP](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/CVA-Loki-3.0.9.6.zip)과 [SHA256SUMS.txt](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/SHA256SUMS.txt)를 같은 빈 폴더에 저장하세요. GitHub의 `Code → Download ZIP`과 `Source code`는 소스 보관용입니다. 두 파일을 받은 폴더에서 PowerShell을 열고 실행하세요.
 
 ```powershell
-Get-FileHash .\CVA-Loki-3.0.9.6.zip -Algorithm SHA256
+(Get-FileHash .\CVA-Loki-3.0.9.6.zip -Algorithm SHA256).Hash
 Get-Content .\SHA256SUMS.txt
 ```
 
-두 값의 64자 해시가 대소문자를 제외하고 같을 때만 새 폴더에 압축을 푸세요. 다르면 [R3 릴리스](https://github.com/ttaem00/CVA-Loki/releases/tag/v3.0.9.6-r3)에서 두 파일을 다시 받으세요.
+출력된 64자리 해시 두 개가 대소문자를 제외하고 같으면 ZIP을 새 폴더에 푸세요. 다르면 두 파일을 다시 받으세요.
 
-**2. `install.py`가 있는 폴더에서 한 번 설치하세요.** `python`이 Python 3.12를 가리키는지 확인하세요. 설치기가 바로 옆에 `loki-workspace` 폴더를 만듭니다. 이미 사용 중인 작업공간이 있다면 새 위치를 선택하세요.
+**2. 한 번만 설치하기**
+
+압축을 푼 뒤 **`install.py`와 `release-manifest.json`이 함께 있는 폴더**에서 PowerShell을 여세요. 아래 명령은 그 폴더와 나란히 `loki-workspace`를 만듭니다. 같은 위치에 이전 작업공간이 있다면 다른 위치에 압축을 풀어 기존 작업을 보존하세요.
 
 ```powershell
 python install.py --workspace ../loki-workspace --mode skill
 ```
 
-새 작업공간의 `installation-result.json`에서 `status`가 `PASS`, `doctor.status`가 `ready`인지 확인하세요. 문제가 있으면 [설치 확인과 문제 해결](#troubleshooting)을 참고하세요.
+새로 생긴 `loki-workspace` 폴더를 열고 그 안의 `installation-result.json`에서 `status`가 `PASS`, `doctor.status`가 `ready`인지 확인하세요. 설치에 실패하면 [문제 해결](#troubleshooting)을 참고하세요.
 
-**3. 새 작업공간을 Codex에서 열고 첫 대화에 스킬과 URL을 함께 보내세요.** 아래 예시에서 `다시보기번호`를 보고 싶은 치지직 다시보기 번호로 바꾸세요.
+<a id="start-vod"></a>
+
+**3. Codex에서 방송 자료 준비하기**
+
+설치기가 만든 **`loki-workspace` 폴더**를 Codex에서 여세요. 새 대화에 아래처럼 `$loki`와 방송 URL을 함께 보내세요. `다시보기번호`는 실제 치지직 다시보기 번호로 바꾸세요.
 
 ```text
 $loki https://chzzk.naver.com/video/다시보기번호
 ```
 
-같은 방송의 자료가 등록된 위치에 있으면 확인해서 재사용합니다. 부족한 영상·자막·채팅·클립·댓글을 준비한 뒤 수집 결과와 누락 항목을 보여 줍니다. 플랫폼 상태에 따라 일부 자료만 확보될 수 있습니다.
+치지직에서는 같은 방송의 자료를 확인해 재사용하고, 부족한 항목을 준비합니다. 수집 결과와 누락 항목을 보여 준 뒤 승인을 기다립니다.
 
-**4. 자료를 확인한 뒤 `요약 시작`을 한 번 보내세요.** 바로 승인해도 되고, 나중에 같은 작업공간에서 새 대화를 열고 `요약 시작`만 보내도 됩니다. 준비된 방송이 여러 개일 때만 대상을 고릅니다. URL이나 파일 경로를 다시 입력할 필요가 없습니다.
+**4. 요약을 승인하고 결과 열기**
 
-승인 전에는 작성자가 실행되지 않습니다. 첫 승인부터 별도 대화에서 작성하며 한도는 90분입니다. 설치·수집·전사·승인 대기는 이 시간에 포함되지 않습니다. Windows에서 약 12시간 분량의 방송을 처음 처리했을 때 설치 약 6분, 자료 준비 약 1시간 43분, 작성 약 21분이 걸렸습니다. 장비와 회선, 방송 길이에 따라 달라집니다.
+준비 결과를 확인한 뒤 **`요약 시작`**을 한 번 보내세요. 나중에 같은 작업공간의 새 대화에서 `요약 시작`만 보내도 됩니다. 준비된 방송이 여러 개라면 대상을 선택하세요.
+
+첫 승인부터 독립된 작성 세션에 90분이 주어집니다. 설치·수집·전사·승인 대기 시간은 제외됩니다. 완료되면 Codex가 알려 준 HTML 파일(`report_html`)을 브라우저에서 여세요. 다음에도 같은 파일을 열면 됩니다.
+
+Windows에서 약 12시간 분량의 방송을 처음 처리했을 때 설치 약 6분, 자료 준비 약 1시간 43분, 작성 약 21분이 걸렸습니다. 장비와 회선, 방송 길이에 따라 달라집니다.
 
 <a id="first-report"></a>
 ### 결과 예시와 열기
@@ -140,19 +159,19 @@ Windows 스킬 설치에서는 PowerShell 7용 `Invoke-Loki.ps1`이 설치 기�
 </details>
 
 <a id="install-options"></a>
-### 1. 다른 설치 방식과 업그레이드 준비
+### 다른 설치 방식과 업그레이드
 
-[이용·배포 정책](#policy)을 확인하세요. 같은 설치본과 작성 호스트에서는 설치를 재사용합니다. 업그레이드할 때는 새 배포본을 별도 작업공간에 설치하세요. 기존 작업은 원래 버전과 결과 이력을 유지합니다.
+**빠른 시작을 마쳤다면 [방송 준비](#start-vod)로 이동하세요.** 아래 명령은 다른 환경을 선택할 때만 사용합니다. 업그레이드할 때는 기존 작업공간을 보존하고 별도 위치에 설치하세요. [이용·배포 정책](#policy)도 확인하세요.
 
-### 2. 사용 환경에 맞게 설치하세요
+**다른 AI에서 스킬 사용하기**
 
-**범용 스킬 설치 (Codex · Claude Code · Antigravity · Gemini CLI · Web AI · 로컬 LLM 공통)**
+예를 들어 Claude Code에서는 배포 폴더에서 다음 명령을 실행합니다.
 
 ```sh
-python install.py --workspace ../loki-workspace --mode skill --author-mode <작성자-호스트>
+python install.py --workspace ../loki-claude --mode skill --author-mode current_claude
 ```
 
-`<작성자-호스트>`에는 사용하는 환경에 맞춰 아래 8가지 중 하나를 지정합니다 (`--author-mode` 생략 시 기본값 `current_codex`).
+다른 호스트를 쓰면 `--author-mode` 뒤의 값을 아래에서 하나 고르고, `--workspace` 뒤에는 새 작업공간 경로를 지정하세요. `--author-mode`를 생략하면 Codex를 사용합니다.
 
 - 에이전트/CLI: `current_codex`, `current_claude`, `current_antigravity`, `current_gemini_cli`, `current_chatgpt`
 - 웹 AI 브리지: `current_gemini_web`, `current_claude_web` (`ChatGPT Web`은 `current_chatgpt` 또는 웹 팩 사용)
@@ -172,19 +191,18 @@ docker compose run --build --rm loki
 
 | 직접 준비할 것 | 설치기가 자동 준비할 것 |
 | :--- | :--- |
-| 로컬: Python 3.11+와 venv/ensurepip | 전용 `.venv`, Node/npm, FFmpeg, Python 라이브러리 |
+| 로컬 설치에 필요한 Python 3.11 이상(3.12 권장)과 venv/ensurepip | 전용 `.venv`, Node/npm, FFmpeg, Python 라이브러리 |
 | Docker: 실행 중인 Docker와 Compose 2.30+ | 컨테이너 Python, 선택 모드의 스킬·플러그인 |
 | GPU: 지원 드라이버, Docker 사용 시 GPU 노출 | GPU 감지·장치별 PyTorch·실제 실행 확인 |
 | 최초 다운로드를 위한 인터넷·저장공간 | EmbeddingGemma 2·Whisper·Silero VAD·F2 자산 |
 
 **기본값: 전체 기능(`multimodal`) · GPU 자동 선택(`auto`)**. 감지된 GPU의 실행 실패를 CPU 성공으로 숨기지 않습니다. GPU가 없는 Docker 호스트는 [CPU override](#docker-install)를 사용하세요. 호스트 드라이버는 설치기가 변경하지 않습니다.
 
-### 3. 설치 결과를 확인하고 사용 중인 AI에서 시작하세요
+**설치한 위치 확인하기**
 
-작업공간의 `installation-result.json`에서 실제 Python(`python`)과 런타임(`installed_runtime`) 경로, 실행 장치를 확인합니다. 이후 사용 중인 AI 도구(Codex, Claude Code, Antigravity, Gemini CLI 등)에서 작업공간 폴더를 열고 아래 복사용 지시문이나 `skills/loki/SKILL.md`를 전달하세요.
-
-> [!IMPORTANT]
-> **설치 위치를 확인하세요.** Docker 명령은 컨테이너에 설치합니다. 호스트의 Codex CLI · Antigravity · Claude Code · Gemini CLI에서 바로 쓸 때는 번들 루트 매니페스트(`.codex-plugin/plugin.json`, `plugin.json`, `.claude-plugin/`, `gemini-extension.json`) 등록 또는 로컬 `install.py --mode skill --author-mode <호스트>` 설치를 선택하세요. 공개 스토어 자동 등재를 뜻하지 않습니다.
+- **스킬**을 설치했다면 AI 도구에서 설치기가 만든 작업공간을 여세요. 설치된 스킬은 `.agents/skills/loki/SKILL.md`에 있습니다. 압축을 푼 배포 폴더의 `skills/loki/SKILL.md`는 설치 전 원본입니다. Codex에서는 파일을 직접 전달할 필요 없이 [방송 준비](#start-vod)부터 시작하세요.
+- **플러그인**을 설치했다면 `installation-result.json`의 `native_plugin`과 `installed_runtime`을 확인하세요. 승인형 요약에는 ChatGPT로 로그인한 Codex CLI가 필요합니다.
+- **Docker** 명령은 컨테이너 안에 설치합니다. 로컬에서 사용할 때는 [호스트별 설치 방법](#codex-integration)을 따르세요.
 
 <a id="execution-modes"></a>
 ## 3단계 실행 모드 (`LITE` · `NORMAL` · `FULL`)와 시간 기준
@@ -243,7 +261,7 @@ Codex에서 스킬을 설치했다면 [빠른 시작](#quickstart)을 따르세�
 
 > 이 폴더의 `README.md`와 `skills/loki/SKILL.md`를 읽고 내 AI 환경에 맞게 배포 폴더 밖의 새 작업공간에 설치해 줘. 설치가 성공했는지 확인하고 예시 HTML을 열어 줘. 방송 작성이나 외부 게시는 시작하지 마.
 
-설치가 끝나면 새 작업공간을 여세요. Codex에서는 [빠른 시작](#quickstart) 3단계부터, 다른 AI에서는 [호스트별 사용법](#multi-llm-workflows)을 따라 방송을 준비하세요.
+설치가 끝나면 새 작업공간을 여세요. Codex에서는 [방송 준비](#start-vod)부터, 다른 AI에서는 [호스트별 사용법](#multi-llm-workflows)을 따라 방송을 준비하세요.
 
 </details>
 
@@ -382,7 +400,7 @@ flowchart TD
 
 | 경로 | 필요한 준비 |
 | --- | --- |
-| 로컬 설치 | Python 3.11 이상, venv·ensurepip 지원, 첫 설치의 인터넷 연결. |
+| 로컬 설치 | Python 3.11 이상(3.12 권장), venv·ensurepip 지원, 첫 설치의 인터넷 연결. |
 | Docker 설치 | 실행 중인 Docker Desktop 또는 Docker Engine, Compose 2.30 이상. 호스트 Python·Node·Codex CLI는 필요하지 않습니다. |
 | NVIDIA GPU | 지원되는 호스트 드라이버와 GPU 노출. Linux Docker는 NVIDIA Container Toolkit, Windows Docker Desktop은 지원되는 WSL2 GPU 구성이 필요합니다. |
 | Apple Silicon | macOS용 네이티브 설치에서 MPS를 선택하며 실제 모델 실행 확인이 필요합니다. Linux Docker의 NVIDIA 경로와는 다릅니다. |
@@ -416,11 +434,11 @@ AMD/ROCm 등 이 설치기가 자동 선택하지 않는 GPU backend가 감지�
 
 <a id="native-install"></a>
 ## 로컬 설치
-
+Codex 기본 설치 명령입니다. [빠른 시작](#quickstart)에서 이미 설치했다면 [방송 준비](#start-vod)로 이동하세요.
 3.0.9.6 배포 폴더를 준비해 설치합니다. 공개 배포 파일은 위 빠른 시작의 다운로드 링크에서 확인합니다.
 
 ```sh
-python install.py --workspace ../loki-workspace --mode skill --author-mode current_codex
+python install.py --workspace ../loki-workspace --mode skill
 ```
 
 사용 환경에 따라 `--author-mode`를 `current_claude`, `current_antigravity`, `current_gemini_cli`, `current_chatgpt`, `current_gemini_web`, `current_claude_web`, `current_local_llm`으로 지정할 수 있습니다. Windows에서는 실행 환경에 따라 `py -3`, macOS/Linux에서는 `python3`로 실행 이름을 바꿀 수 있습니다. 아래의 `<workspace-python>`, `<runtime>`, `<workspace>`는 설치 결과에서 확인한 실제 값으로 바꾸고, 공백이 있는 경로는 사용하는 셸에 맞게 인용하세요.
@@ -455,13 +473,15 @@ python install.py --workspace ../loki-workspace --mode skill --author-mode curre
 | `--mode plugin` | Codex marketplace 등록·native plugin 설치·설치된 캐시 확인을 수행합니다. |
 | `--mode setup` | 이미 받은 완전한 스킬의 런타임으로 전용 환경을 준비할 때 사용합니다. |
 
-```sh
-python install.py --workspace ../loki-claude --mode skill --author-mode current_claude
-python install.py --workspace ../loki-antigravity --mode skill --author-mode current_antigravity
-python install.py --workspace ../loki-gemini --mode skill --author-mode current_gemini_cli
-python install.py --workspace ../loki-cpu --mode skill --device cpu
-python install.py --workspace ../loki-media --mode skill --features media
-```
+**다른 설치 예시** 중 필요한 한 가지만 선택하세요. Codex에서 URL을 보내고 요약을 승인하려면 기본 `multimodal` 프로필을 사용하세요.
+
+| 원하는 환경 | 설치 명령 |
+| --- | --- |
+| Claude Code | `python install.py --workspace ../loki-claude --mode skill --author-mode current_claude` |
+| Antigravity | `python install.py --workspace ../loki-antigravity --mode skill --author-mode current_antigravity` |
+| Gemini CLI | `python install.py --workspace ../loki-gemini --mode skill --author-mode current_gemini_cli` |
+| Codex에서 CPU로 실행 | `python install.py --workspace ../loki-cpu --mode skill --device cpu` |
+| 로컬 미디어 도구만 추가하고 전사·임베딩 모델은 제외 | `python install.py --workspace ../loki-media --mode skill --features media` |
 
 `features` 값을 설정 파일에서 바꾸는 것만으로 의존성이 추가되지는 않습니다. 처음 필요한 기능에 맞게 설치 프로필을 선택하세요.
 
@@ -496,7 +516,7 @@ Codex 네이티브 플러그인으로 설치하려면:
 python install.py --workspace ../loki-plugin-workspace --mode plugin
 ```
 
-Codex `plugin` 모드에서는 사용 가능한 Codex CLI가 있으면 사용하고, 없으면 작업공간의 Node/npm과 전용 npm prefix에 고정 Codex CLI를 준비합니다. CLI는 marketplace 등록·설치·조회에만 사용하며 보고서 작성용 하위 모델을 실행하지 않습니다.
+설치기가 Codex CLI를 찾지 못하면 작업공간에 플러그인 등록·확인용 CLI를 준비합니다. 승인형 요약을 쓰려면 작업공간 밖에 설치한 Codex CLI에서 ChatGPT로 로그인하세요. 설치용 CLI는 요약 작성에 자동으로 사용되지 않습니다.
 
 | 식별자 | 값 |
 | --- | --- |
@@ -652,12 +672,14 @@ CUDA와 BF16을 지원하는 NVIDIA GPU의 전체 설치에서 사용할 수 있
 
 기존 영상만 전사할 때도 `transcribe_source.py`에 `--nemotron-turns`와 새 SRT 출력 경로를 지정합니다. 같은 VOD를 다시 준비하면 검증된 영상을 재사용합니다. 완료된 Nemotron 자막도 재사용하므로 모델 설치 뒤 기존 영상에서 새로 추론하려면 `transcribe_source.py`에 새 SRT 경로를 지정하세요. 전사 기록의 `nemotron_turns`에서 적용한 분할 수나 미적용 사유를 볼 수 있습니다. 자산 미준비, 지원 장치 없음 또는 추론 실패 시 Whisper와 F2 자막을 사용합니다. 전환은 익명 시각으로 기록됩니다.
 
-### 준비 템플릿에서 작성으로 넘기기
+### 수동으로 준비 템플릿을 넘기는 경우
 
-결과의 `prepare_spec_path`는 **보고서가 아니라 작성 준비 템플릿**입니다. 다음 단계가 남아 있습니다.
+Codex에서 `$loki`로 시작했다면 템플릿을 편집할 필요가 없습니다. 준비 결과를 확인하고 `요약 시작`을 보내세요.
+
+수동으로 작업하는 경우 `prepare_spec_path`에서 작성 준비 템플릿을 확인합니다.
 
 1. 선택한 작성자 AI(또는 Web AI 팩·로컬 LLM 실행기)가 반환된 실제 영상·SRT·VOD 정보와 clock 기록을 읽습니다.
-2. 템플릿에 실제 현재 세션의 `author` 정보를 채웁니다. 확인하지 못한 모델명은 `unknown`으로 유지합니다 (`workspace_local` 기반 32자리 16진수 ID 규격 준수).
+2. 템플릿의 `author`를 확인합니다. 수동 Codex 작성에서는 실제 작성 세션의 `thread_id`, `turn_id`, `actual_model`을 사용합니다. 다른 호스트에서는 수집기가 기록한 `workspace_local` 신원과 세션 ID를 유지합니다. 확인하지 못한 모델명은 `unknown`으로 둡니다.
 3. 그 spec으로 `loki.py prepare`를 실행합니다. (`--mode`에 따라 `lite`/`normal`/`full` 기본 예산 및 `FULL` 5분 구간 힌트·`LITE` Warm-Only 벡터 정책 적용)
 4. 반환된 `author-input.json`과 원문·이미지를 실제로 읽습니다.
 5. 작성자 AI가 응답을 작성하고 검증 후 제출합니다.
@@ -947,7 +969,7 @@ plugin 모드의 설치 runtime은 Codex의 실제 반환 cache 경로를 사용
 
 | 증상·오류 | 확인과 대응 |
 | --- | --- |
-| Python/venv/ensurepip 준비 실패 | Python 3.11+와 venv 지원을 확인하거나 Docker 경로를 사용합니다. 기존 사용자 환경을 삭제하지 않습니다. |
+| Python/venv/ensurepip 준비 실패 | Python 3.11 이상(3.12 권장)과 venv·ensurepip 지원을 확인하거나 Docker 경로를 사용합니다. 기존 사용자 환경은 보존하세요. |
 | `workspace_must_be_separate_from_installed_files` | 저장소·설치 스킬 바깥의 새 workspace를 지정합니다. |
 | `installed_skill_payload_changed` / inventory 불일치 | 설치 cache를 수동 편집하지 말고 실제 배포본·해시·설치 경로를 확인합니다. 다른 버전과 섞지 않습니다. |
 | `cuda128_driver_update_required` | 해당 호스트 드라이버 조건을 확인합니다. 의도적으로 CPU를 사용할 때만 `--device cpu`를 선택합니다. |
