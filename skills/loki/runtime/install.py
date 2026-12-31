@@ -301,17 +301,17 @@ class Installer:
             raise ValueError("runtime_doctor_not_ready")
         if doctor.get("version") != release["version"]:
             raise ValueError("runtime_doctor_version_mismatch")
-        if selected_author_mode == "current_chatgpt" and doctor.get("author") != selected_author_mode:
+        if doctor.get("author") != selected_author_mode:
             raise ValueError("runtime_doctor_author_mode_mismatch")
         verification = plain_path(self.workspace / "verification" / uuid.uuid4().hex[:12])
         verification.parent.mkdir(exist_ok=True)
         selftest_args = [python, "-B", runtime / "selftest.py", "--workspace", verification]
-        if selected_author_mode == "current_chatgpt":
+        if selected_author_mode != "current_codex":
             selftest_args += ["--author-mode", selected_author_mode]
         check = self.command("selftest", selftest_args, json_output=True)
         if check.get("status") != "PASS" or check.get("kind") != "synthetic_contract_selftest":
             raise ValueError("selftest_not_passed")
-        if selected_author_mode == "current_chatgpt" and check.get("author_mode") != selected_author_mode:
+        if check.get("author_mode", "current_codex") != selected_author_mode:
             raise ValueError("selftest_author_mode_mismatch")
         media_check = None
         if features in {"media", "multimodal"}:

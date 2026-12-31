@@ -13,22 +13,19 @@
 ## 2. Dynamic `--model auto` Resolution
 
 When `--model auto` (the default) is passed:
-1. If `--base-url` responds to `GET /api/tags` (Ollama), Loki inspects loaded chat tags; otherwise it queries `GET /v1/models` (OpenAI-compatible).
+1. If `--endpoint` responds to `GET /api/tags` (Ollama), Loki inspects loaded chat tags; otherwise it queries `GET /v1/models` (OpenAI-compatible).
 2. Utility/non-generative models matching `embed`, `rerank`, `whisper`, `tts`, `bge-`, `nomic-`, or `clip` are automatically ignored.
 3. If **exactly one** generative chat candidate remains, Loki selects it automatically and logs its actual name in `local-llm-runs/*.json`. If multiple generative candidates exist, pass `--model <name>` explicitly.
 
 ## 3. Running 3-Pass Offline Authoring
 
-```sh
-python <runtime>/local_llm_author.py ^
-  --config <workspace>/loki.json ^
-  --job-root <job-root> ^
-  --expected-revision <revision> ^
-  --endpoint http://127.0.0.1:11434/v1 ^
-  --model auto
+Use the Python and runtime paths in `installation-result.json`. After preparing the job, replace the placeholders with its paths and revision. First check the plan.
+
+```text
+<workspace-python> <runtime>/local_llm_author.py --job-root <job-root> --expected-revision <revision> --endpoint http://127.0.0.1:11434/v1 --model auto --dry-run
 ```
 
-(`--config` is automatically discovered from `--job-root` ancestors if `loki.json` lives at the workspace root.)
+Remove `--dry-run` only to run the model and submit. The command looks for `loki.json` in the workspace above the job directory.
 
 ### How the 3-Pass Loop Works
 

@@ -4,7 +4,7 @@
   <a href="https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/CVA-Loki-3.0.9.6.zip"><strong>설치 ZIP 다운로드</strong></a> ·
   <a href="https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/SHA256SUMS.txt">SHA256SUMS.txt</a> ·
   <a href="#first-report">결과 예시와 열기</a><br />
-  ZIP에 동봉된 문서는 발행 당시 버전입니다. <a href="#quickstart">현재 설치 순서</a>를 확인하세요.
+  <a href="#first-use">설치한 도구에서 시작하기</a> · <a href="#multi-llm-workflows">작성 환경별 사용법</a>
 </p>
 
 <p align="center">
@@ -87,19 +87,55 @@ YouTube·SOOP 로고도 공식 원본의 형태·색상·비율을 유지합니�
 <a id="quickstart"></a>
 ## 빠른 시작
 
-### Windows에서 Codex로 첫 방송 요약하기
+### 처음 설치할 때
+
+[설치 ZIP](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/CVA-Loki-3.0.9.6.zip)과 [SHA256SUMS.txt](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/SHA256SUMS.txt)를 같은 위치에 받고 [해시를 확인](#check-zip)한 뒤 새 폴더에 압축을 푸세요. 이미 압축을 풀었다면 **`install.py`와 `release-manifest.json`이 함께 있는 폴더**를 여세요.
+
+**AI에게 설치를 맡기려면** Codex, Claude Code, Antigravity 또는 Gemini CLI에서 해당 폴더를 열고 아래 요청을 보내세요. 이미 설치했다면 [도구별 첫 사용](#first-use)으로 이동하세요.
+
+```text
+이 폴더의 AGENTS.md를 읽고 지금 사용하는 AI에 맞춰 Loki를 설치해 줘.
+설치 결과를 확인하고, 다음에 열 작업공간과 예시 보고서 위치를 알려 줘.
+```
+
+**직접 설치하려면** Python 3.11 이상(3.12 권장), venv, 인터넷 연결, 영상과 모델을 저장할 여유 공간을 준비하세요. Windows에서 설치한 스킬을 실행하려면 PowerShell 7.2 이상이 필요합니다. 아래 표에서 **작성할 환경 한 줄만** 선택해 압축을 푼 폴더에서 실행하세요. macOS·Linux에서는 환경에 따라 `python3`를 사용하세요.
+
+| 작성 환경 | 압축을 푼 폴더에서 실행 |
+| --- | --- |
+| Codex | `python install.py --workspace ../loki-workspace --mode skill --author-mode current_codex` |
+| Claude Code | `python install.py --workspace ../loki-claude --mode skill --author-mode current_claude` |
+| Antigravity | `python install.py --workspace ../loki-antigravity --mode skill --author-mode current_antigravity` |
+| Gemini CLI | `python install.py --workspace ../loki-gemini --mode skill --author-mode current_gemini_cli` |
+| ChatGPT Linux · ChatGPT Web | `python install.py --workspace ../loki-chatgpt --mode skill --author-mode current_chatgpt` |
+| Claude Web | `python install.py --workspace ../loki-claude-web --mode skill --author-mode current_claude_web` |
+| Gemini Web | `python install.py --workspace ../loki-gemini-web --mode skill --author-mode current_gemini_web` |
+| 로컬 LLM | `python install.py --workspace ../loki-local --mode skill --author-mode current_local_llm` |
+
+웹 채팅만 사용하는 경우 표의 설치 명령은 **본인 PC**에서 실행하세요. 셸과 설치 권한이 있는 ChatGPT Linux 환경은 [별도 안내](docs/chatgpt-linux-experiment-plan.md)를 확인하세요. 플러그인 등록과 Docker 설치는 [선택 사항](#install-options)입니다.
 
 > [!IMPORTANT]
-> **ZIP 안의 파일은 그대로 두세요.** 설치기가 README와 변경 이력을 포함해 파일의 무결성을 확인합니다. 최신 문서는 이 페이지에서 읽고, 압축을 푼 폴더에 덮어쓰지 마세요.
+> **R3가 정상 작동하면 그대로 사용하세요.** 이전 ZIP에서 설치 중 `media_selftest` 단계에 `loki_author_mode_mismatch`가 발생했다면 위 설치 ZIP을 다시 받으세요. 설치 검사에서 선택한 도구를 올바르게 확인하도록 고쳤습니다. 새 폴더에 압축을 풀고 이전 작업공간과 겹치지 않는 새 위치에 설치하세요. 설치기가 문서까지 검사하므로 기존 파일과 작업공간은 보존하세요.
 
-- **설치 전**에 Python 3.11 이상(3.12 권장)과 venv, PowerShell 7, 인터넷 연결, 영상과 모델을 저장할 여유 공간을 준비하세요.
-- **요약을 작성하려면** ChatGPT로 로그인한 Codex CLI와 Windows의 MXC 격리 환경이 필요합니다. 승인 후 작성자는 `gpt-6.2-sol` medium을 사용합니다.
+<a id="first-use"></a>
+### 도구별 첫 사용
 
-[다른 AI와 Docker 설치](#install-options) · [이미 설치한 경우 방송 준비부터 시작](#start-vod)
+설치기가 만든 작업공간의 `installation-result.json`에서 `status`가 `PASS`이고 `doctor.status`가 `ready`인지 확인하세요. `selftest.report_paths.html`은 설치 확인용 합성 예시입니다. 아래 단계부터는 **실제 방송을 요약할 때만** 진행하세요.
 
-**1. 설치 파일 받기**
+- **Codex**에서는 [방송 준비](#start-vod) 단계부터 진행하세요. `$loki`와 방송 URL을 보낸 뒤 `요약 시작`을 승인하면 별도 작성 세션이 열립니다.
+- **Claude Code · Antigravity · Gemini CLI**에서는 설치한 작업공간을 열고 아래처럼 요청하세요. 해당 도구가 직접 원문과 장면을 확인하고 작성합니다. Codex 로그인이나 별도 Sol 세션은 필요하지 않습니다.
 
-[설치 ZIP](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/CVA-Loki-3.0.9.6.zip)과 [SHA256SUMS.txt](https://github.com/ttaem00/CVA-Loki/releases/download/v3.0.9.6-r3/SHA256SUMS.txt)를 같은 빈 폴더에 저장하세요. GitHub의 `Code → Download ZIP`과 `Source code`는 소스 보관용입니다. 두 파일을 받은 폴더에서 PowerShell을 열고 실행하세요.
+```text
+이 작업공간의 .agents/skills/loki/SKILL.md를 읽고 현재 도구에 설정된 작성 모드로
+이 다시보기를 요약해 줘. 저장한 HTML 위치도 알려 줘. [여기에 방송 URL 붙여넣기]
+```
+
+- **ChatGPT Web · Claude Web · Gemini Web**은 로컬에서 만든 [웹 팩](docs/llm-guides/WEB_PACK_WORKFLOW.md)의 내용을 확인한 뒤 직접 첨부하세요. 반환된 JSON은 로컬에서 검증하고 제출합니다.
+- **로컬 LLM**은 [로컬 모델 가이드](docs/llm-guides/LOCAL_LLM_GUIDE.md)를 따라 서버를 준비하고 실행 계획을 확인한 뒤 작성합니다.
+
+<a id="check-zip"></a>
+### Windows에서 다운로드 확인하기
+
+GitHub의 `Code → Download ZIP`과 `Source code`는 소스 보관용입니다. 설치 ZIP과 체크섬을 받은 폴더에서 PowerShell을 열고 실행하세요.
 
 ```powershell
 (Get-FileHash .\CVA-Loki-3.0.9.6.zip -Algorithm SHA256).Hash
@@ -107,20 +143,13 @@ Get-Content .\SHA256SUMS.txt
 ```
 
 출력된 64자리 해시 두 개가 대소문자를 제외하고 같으면 ZIP을 새 폴더에 푸세요. 다르면 두 파일을 다시 받으세요.
-
-**2. 한 번만 설치하기**
-
-압축을 푼 뒤 **`install.py`와 `release-manifest.json`이 함께 있는 폴더**에서 PowerShell을 여세요. 아래 명령은 그 폴더와 나란히 `loki-workspace`를 만듭니다. 같은 위치에 이전 작업공간이 있다면 다른 위치에 압축을 풀어 기존 작업을 보존하세요.
-
-```powershell
-python install.py --workspace ../loki-workspace --mode skill
-```
-
-새로 생긴 `loki-workspace` 폴더를 열고 그 안의 `installation-result.json`에서 `status`가 `PASS`, `doctor.status`가 `ready`인지 확인하세요. 설치에 실패하면 [문제 해결](#troubleshooting)을 참고하세요.
+[설치할 환경 선택으로 돌아가기](#quickstart) · [문제 해결](#troubleshooting)
 
 <a id="start-vod"></a>
 
-**3. Codex에서 방송 자료 준비하기**
+### Codex에서 방송 자료 준비하기
+
+이 절차는 ChatGPT로 로그인한 Codex CLI와 `gpt-6.2-sol` medium을 사용합니다. Windows에서는 MXC 격리 환경이 필요합니다. [다른 도구에서 시작하기](#first-use)
 
 설치기가 만든 **`loki-workspace` 폴더**를 Codex에서 여세요. 새 대화에 아래처럼 `$loki`와 방송 URL을 함께 보내세요. `다시보기번호`는 실제 치지직 다시보기 번호로 바꾸세요.
 
@@ -130,7 +159,7 @@ $loki https://chzzk.naver.com/video/다시보기번호
 
 치지직에서는 같은 방송의 자료를 확인해 재사용하고, 부족한 항목을 준비합니다. 수집 결과와 누락 항목을 보여 준 뒤 승인을 기다립니다.
 
-**4. 요약을 승인하고 결과 열기**
+**요약 승인과 결과 열기**
 
 준비 결과를 확인한 뒤 **`요약 시작`**을 한 번 보내세요. 나중에 같은 작업공간의 새 대화에서 `요약 시작`만 보내도 됩니다. 준비된 방송이 여러 개라면 대상을 선택하세요.
 
@@ -142,7 +171,7 @@ Windows에서 약 12시간 분량의 방송을 처음 처리했을 때 설치 �
 ### 결과 예시와 열기
 
 - **설치 직후**에는 `installation-result.json`의 `selftest.report_paths.html`에 적힌 파일을 브라우저로 열어 보세요. [설치 검사용 합성 대화](skills/loki/runtime/selftest.py#L148-L163)로 만든 20초짜리 보고서에서 아래 장면을 확인할 수 있습니다.
-- **방송 요약이 끝나면** Codex가 안내하는 HTML 파일(`report_html`)을 여세요. 나중에도 같은 파일을 브라우저에서 다시 열 수 있습니다. [편집과 이력 복원](#review-ui)을 쓰려면 작업공간과 원본을 함께 보관하세요.
+- **방송 요약을 마치면** [작성 도구가 알려 준 HTML 파일](#multi-llm-workflows)을 브라우저에서 여세요. [편집과 이력 복원](#review-ui)에 필요한 작업공간과 원본을 함께 보관하세요.
 - **제출 결과가 불확실하면** 같은 요청을 다시 보내지 마세요. `writer_hold`가 표시되면 현재 작업의 상태부터 확인하세요.
 
 | 설치 예시의 시각 | 보고서에 표시되는 내용 |
@@ -154,28 +183,14 @@ Windows에서 약 12시간 분량의 방송을 처음 처리했을 때 설치 �
 <details>
 <summary>설치한 스킬이나 Codex CLI를 찾지 못할 때</summary>
 
-Windows 스킬 설치에서는 PowerShell 7용 `Invoke-Loki.ps1`이 설치 기록을 확인하고 작업공간의 전용 Python으로 실행합니다. 필수 권한이나 설치한 스킬을 확인할 수 없으면 원자료를 보존하고 작성을 보류합니다. CLI를 자동으로 찾지 못하면 신뢰하는 실행 파일의 절대 경로를 `LOKI_CODEX_BIN`으로 지정할 수 있습니다.
+Windows 스킬 설치에서는 PowerShell 7.2 이상용 `Invoke-Loki.ps1`이 설치 기록을 확인하고 작업공간의 전용 Python으로 실행합니다. 필수 권한이나 설치한 스킬을 확인할 수 없으면 원자료를 보존하고 작성을 보류합니다. CLI를 자동으로 찾지 못하면 신뢰하는 실행 파일의 절대 경로를 `LOKI_CODEX_BIN`으로 지정할 수 있습니다.
 
 </details>
 
 <a id="install-options"></a>
 ### 다른 설치 방식과 업그레이드
 
-**빠른 시작을 마쳤다면 [방송 준비](#start-vod)로 이동하세요.** 아래 명령은 다른 환경을 선택할 때만 사용합니다. 업그레이드할 때는 기존 작업공간을 보존하고 별도 위치에 설치하세요. [이용·배포 정책](#policy)도 확인하세요.
-
-**다른 AI에서 스킬 사용하기**
-
-예를 들어 Claude Code에서는 배포 폴더에서 다음 명령을 실행합니다.
-
-```sh
-python install.py --workspace ../loki-claude --mode skill --author-mode current_claude
-```
-
-다른 호스트를 쓰면 `--author-mode` 뒤의 값을 아래에서 하나 고르고, `--workspace` 뒤에는 새 작업공간 경로를 지정하세요. `--author-mode`를 생략하면 Codex를 사용합니다.
-
-- 에이전트/CLI: `current_codex`, `current_claude`, `current_antigravity`, `current_gemini_cli`, `current_chatgpt`
-- 웹 AI 브리지: `current_gemini_web`, `current_claude_web` (`ChatGPT Web`은 `current_chatgpt` 또는 웹 팩 사용)
-- 로컬 오픈웨이트 LLM: `current_local_llm`
+[기본 스킬 설치](#quickstart)를 마쳤다면 [도구별 첫 사용](#first-use)으로 이동하세요. 아래 명령은 네이티브 플러그인 등록이나 Docker가 필요한 경우에만 선택하세요. [이용·배포 정책](#policy)도 확인하세요.
 
 **Codex 네이티브 플러그인으로 설치**
 
@@ -230,13 +245,25 @@ docker compose run --build --rm loki
 
 | 환경 (`--author-mode`) | 설치 및 준비 | 실제 작성·제출 방식 |
 | :--- | :--- | :--- |
-| **Codex** (`current_codex`) | `--mode plugin` 또는 `--mode skill` | URL은 자료 준비 후 요약 시작을 승인하면 호스트가 새 작성자에게 인계합니다. 수동 작업은 전담 대화에서 `prepare`/`read`/`submit`을 진행합니다. |
+| **Codex** (`current_codex`) | `--mode plugin` 또는 `--mode skill` | 자료 준비 후 사용자가 요약을 승인하면 새 작성자에게 인계합니다. 수동 작업은 전담 대화에서 `prepare`/`read`/`submit`을 진행합니다. |
 | **Claude Code** (`current_claude`) | `--mode skill --author-mode current_claude` | 작업공간에서 `.agents/skills/loki/SKILL.md` 읽고 CLI 도구로 직접 작성·제출 |
 | **Antigravity** (`current_antigravity`) | `--mode skill --author-mode current_antigravity` | 작업공간에서 `SKILL.md` 참조해 원문/프레임 직접 읽고 작성·제출 |
 | **Gemini CLI** (`current_gemini_cli`) | `--mode skill --author-mode current_gemini_cli` (`gemini-extension.json`·`policies/loki-author.toml` 동봉) | 확장/스킬 로드 후 작업공간 오프라인 규칙 아래 직접 작성·제출 |
 | **ChatGPT 자체 Linux** (`current_chatgpt`) | `--mode skill --author-mode current_chatgpt` | 코드 인터프리터/리눅스 셸에서 `source_acquire.py` → `loki.py` 직접 실행 ([상세 계획](docs/chatgpt-linux-experiment-plan.md)) |
 | **Web AI** (`current_gemini_web` / `current_claude_web` / `current_chatgpt`) | 로컬에서 `source_acquire.py` + `loki.py prepare` 후 **`loki.py export-pack`** | 생성된 `.zip`을 웹 채팅에 올려 JSON 초안 생성 → 로컬 **`loki.py import-draft`**로 검증·제출 |
 | **로컬 LLM** (`current_local_llm`) | `--mode skill --author-mode current_local_llm` + Ollama / vLLM / LM Studio | **`local_llm_author.py`** 3-Pass 오프라인 파이프라인으로 자동 읽기·구조화 작성·검증·제출 |
+
+### 도구별 작성 시작과 결과 확인
+
+Claude Code, Antigravity, Gemini CLI의 로컬 스킬에서는 첫 실행 시 설치와 같은 `--author-mode`를 사용합니다. Windows에서는 작업공간에서 `.agents/skills/loki/runtime/Invoke-Loki.ps1`의 `first` 명령을 사용하세요. 예를 들어 Claude Code에서 아래 명령의 URL을 실제 방송으로 바꿉니다.
+
+```powershell
+& .\.agents\skills\loki\runtime\Invoke-Loki.ps1 first --vod "https://chzzk.naver.com/video/다시보기번호" --author-mode current_claude
+```
+
+Antigravity는 `current_antigravity`, Gemini CLI는 `current_gemini_cli`로 바꾸세요. `ready_for_author`는 자료 준비가 끝났다는 뜻입니다. 현재 도구가 `author_input_path`의 지침과 원문을 읽고 작성·검증·제출합니다. `--source-only`, `--pending`, `--start-summary`, `--from-prepared`는 Codex의 승인형 인계에만 씁니다.
+
+완료된 보고서 경로는 직접 제출과 웹 팩 가져오기에서는 `paths.html`, 로컬 LLM에서는 `report.paths.html`, Codex 승인형 작성에서는 `report_html`입니다. 브라우저에서 해당 HTML을 다시 열 수 있습니다.
 
 ### 2. 모델 권장 기준 (가변형 최신 티어 안내 · 상세 가이드)
 
@@ -255,13 +282,9 @@ docker compose run --build --rm loki
 <details>
 <summary><strong>AI에게 설치와 예시 확인만 맡기기</strong></summary>
 
-### 설치 요청 예시
+### 설치를 AI에 맡길 때
 
-Codex에서 스킬을 설치했다면 [빠른 시작](#quickstart)을 따르세요. AI에게 설치도 맡길 때는 배포 폴더를 열고 다음과 같이 요청하세요.
-
-> 이 폴더의 `README.md`와 `skills/loki/SKILL.md`를 읽고 내 AI 환경에 맞게 배포 폴더 밖의 새 작업공간에 설치해 줘. 설치가 성공했는지 확인하고 예시 HTML을 열어 줘. 방송 작성이나 외부 게시는 시작하지 마.
-
-설치가 끝나면 새 작업공간을 여세요. Codex에서는 [방송 준비](#start-vod)부터, 다른 AI에서는 [호스트별 사용법](#multi-llm-workflows)을 따라 방송을 준비하세요.
+[빠른 시작](#quickstart)의 설치 요청을 사용하세요. 이미 설치했다면 [도구별 첫 사용](#first-use)으로 이동하세요.
 
 </details>
 
@@ -270,19 +293,21 @@ Codex에서 스킬을 설치했다면 [빠른 시작](#quickstart)을 따르세�
 
 #### Web AI (`export-pack` → 웹 채팅 JSON 작성 → `import-draft`)
 
-```sh
-# 1) 로컬에서 원자료 준비 및 작업 생성
+아래는 경로를 실제 값으로 바꿔 단계별로 실행하는 예시입니다. `<workspace>`에는 작업공간의 절대 경로를 넣으세요. 내보낼 때마다 **새 출력 경로**를 쓰세요. 같은 이름의 `_files` 폴더를 재사용하면 안의 파일이 교체됩니다.
+
+```text
 <workspace-python> <runtime>/source_acquire.py --workspace <workspace> --vod <VOD_URL> --mode normal
 <workspace-python> <runtime>/loki.py --config <workspace>/loki.json prepare --spec <prepare_spec_path>
-
-# 2) Web AI 업로드용 팩 내보내기 (web-pack.zip + web-pack_files/ <=8파일·자막 최대 5파트 분할 동시 생성)
-<workspace-python> <runtime>/loki.py --config <workspace>/loki.json export-pack --job-root <job-root> --expected-revision <revision> --output ../web-pack.zip
-
-# 3) (선택) 업로드 폴더의 verify_result.py로 로컬 사전 검사 후 import-draft 제출 (미열람 근거 자동 보완)
-python ../web-pack_files/verify_result.py ../web-reply.json ../web-pack_files/evidence_clusters.json
-<workspace-python> <runtime>/loki.py --config <workspace>/loki.json import-draft --job-root <job-root> --expected-revision <revision> --draft ../web-reply.json --validate-only
-<workspace-python> <runtime>/loki.py --config <workspace>/loki.json import-draft --job-root <job-root> --expected-revision <revision> --draft ../web-reply.json
+<workspace-python> <runtime>/loki.py --config <workspace>/loki.json export-pack --job-root <job-root> --expected-revision <revision> --output <workspace>/pack/web-pack.zip
 ```
+
+웹 팩에 포함된 자막과 채팅 등 전송할 자료를 확인한 뒤 웹 채팅에 직접 첨부하세요. 응답 JSON을 작업공간 안의 `web-reply.json`으로 저장하고 먼저 검사합니다.
+
+```text
+<workspace-python> <runtime>/loki.py --config <workspace>/loki.json import-draft --job-root <job-root> --expected-revision <revision> --draft <workspace>/web-reply.json --validate-only
+```
+
+검사 통과 후 제출할 때만 마지막 `--validate-only`를 빼고 실행하세요. Windows에서 웹 팩 명령은 작업공간의 전용 Python으로 실행합니다.
 
 **치지직에서 한 장면을 선명하게 확인하기**
 
@@ -298,11 +323,16 @@ python ../web-pack_files/verify_result.py ../web-reply.json ../web-pack_files/ev
 
 #### 로컬 LLM 3-Pass 오프라인 실행 (`Ollama` / `vLLM` / `LM Studio`)
 
+`current_local_llm` 작업공간에서 먼저 자료를 준비하고 `prepare`를 실행하세요. [로컬 서버와 생성 모델](docs/llm-guides/LOCAL_LLM_GUIDE.md)을 준비하고 아래 주소를 사용 환경에 맞게 바꾸세요. 먼저 계획만 확인합니다.
+
 ```sh
 # 실행 계획만 사전 확인 (--dry-run)
 <workspace-python> <runtime>/local_llm_author.py --job-root <job-root> --expected-revision <revision> --endpoint http://127.0.0.1:11434/v1 --model auto --dry-run
+```
 
-# 실제 3-Pass 작성 및 isolate() 오프라인 제출 (--config 생략 시 --job-root 상위 loki.json 자동 탐색)
+계획을 확인한 후 실제 작성과 제출을 원할 때만 다음 명령을 실행하세요.
+
+```sh
 <workspace-python> <runtime>/local_llm_author.py --job-root <job-root> --expected-revision <revision> --endpoint http://127.0.0.1:11434/v1 --model auto
 ```
 
@@ -508,7 +538,7 @@ python /absolute/path/to/loki/runtime/install.py --workspace /absolute/path/to/n
 - **Antigravity**: `plugin.json` · `docs/assets/cva-icon-512.png` (`agy plugin validate . --strict`) + `install.py --mode skill --author-mode current_antigravity`
 - **Claude Code**: `.claude-plugin/plugin.json` · `.claude-plugin/marketplace.json` — Claude Code 세션에서 `/plugin marketplace add ttaem00/CVA-Loki` → `/plugin install loki@cva-loki` (또는 로컬 `--mode skill --author-mode current_claude`)
 - **Gemini CLI**: `gemini-extension.json` · `rules/GEMINI.md` · `policies/loki-author.toml` — `gemini extensions install https://github.com/ttaem00/CVA-Loki --consent --skip-settings` (또는 로컬 `install.py --mode skill --author-mode current_gemini_cli`, [상세 설정](docs/llm-guides/GEMINI_CLI_SETUP.md))
-- **Codex CLI**: `.codex-plugin/plugin.json` · `.agents/plugins/marketplace.json` · `rules/AGENTS.md`
+- **Codex CLI** · `.codex-plugin/plugin.json`과 `.agents/plugins/marketplace.json`. 루트 [AGENTS.md](AGENTS.md)는 공통 설치 안내이며 `rules/AGENTS.md`는 Antigravity용입니다.
 
 Codex 네이티브 플러그인으로 설치하려면:
 
@@ -880,6 +910,8 @@ Whisper·Silero·F2 runtime 참조는 `.loki-speech.json`에 별도로 기록합
 
 <a id="release-version-policy"></a>
 ### R3로 업데이트하기
+
+이미 R3를 정상적으로 사용 중이면 다시 설치할 필요가 없습니다. 기존 압축 해제 폴더와 사용 중인 작업공간을 함께 보존하세요.
 
 1. [3.0.9.6 R3 릴리스](https://github.com/ttaem00/CVA-Loki/releases/tag/v3.0.9.6-r3)에서 설치 ZIP과 `SHA256SUMS.txt`를 함께 받으세요. 파일 이름이 같아도 빌드마다 내용이 다를 수 있습니다.
 2. [빠른 시작](#quickstart)에 따라 해시를 확인하고 **새 작업공간**에 설치하세요. 기존 작업공간은 원자료와 보고서를 보존할 수 있도록 그대로 두세요.

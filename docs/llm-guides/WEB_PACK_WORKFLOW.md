@@ -4,22 +4,16 @@ When authoring inside a browser conversation without direct local shell executio
 
 ## 1. Initialize & Export the Web Pack
 
-1. Initialize and prepare the workspace for your target Web host:
+1. Choose the [installation command](../../README.md#quickstart) for ChatGPT Web, Claude Web or Gemini Web. If you already installed that mode, reuse its workspace. Use the Python and runtime paths from `installation-result.json`. Replace the placeholders below with absolute paths. Prepare the broadcast using `source_acquire.py` or a local transcript. Use the returned preparation template to create the job.
 
-```sh
-python <runtime>/loki.py init --directory <workspace> --author-mode current_claude_web
-# Prepare after source_acquire.py (or local SRT):
-python <runtime>/loki.py --config <workspace>/loki.json prepare --spec <workspace>/spec.json
+```text
+<workspace-python> <runtime>/loki.py --config <workspace>/loki.json prepare --spec <prepare_spec_path>
 ```
 
-Supported web modes are `current_chatgpt`, `current_claude_web`, and `current_gemini_web`.
+2. Export to a new location **inside the workspace**. Choose a fresh name each time. Export rewrites files in the matching `_files` folder. Review the transcript, chat and other contents before sharing them.
 
-2. Export the Web Pack:
-
-```sh
-python <runtime>/loki.py --config <workspace>/loki.json export-pack ^
-  --job-root <job-root> --expected-revision <revision> ^
-  --output <workspace>/pack/vod_pack.zip
+```text
+<workspace-python> <runtime>/loki.py --config <workspace>/loki.json export-pack --job-root <job-root> --expected-revision <revision> --output <workspace>/pack/vod_pack.zip
 ```
 
 This creates **both**:
@@ -51,11 +45,11 @@ python <workspace>/pack/vod_pack_files/verify_result.py <workspace>/web_draft.js
 
 Run `import-draft` offline (`network=deny` enforced automatically):
 
-```sh
-python <runtime>/loki.py --config <workspace>/loki.json import-draft ^
-  --job-root <job-root> --expected-revision <revision> ^
-  --draft <workspace>/web_draft.json
+```text
+<workspace-python> <runtime>/loki.py --config <workspace>/loki.json import-draft --job-root <job-root> --expected-revision <revision> --draft <workspace>/web_draft.json --validate-only
 ```
+
+Once validation succeeds, remove `--validate-only` only when you want to submit the draft.
 
 What `import-draft` does under the hood:
 1. Validates that the workspace uses a Web author mode (`current_chatgpt`, `current_claude_web`, or `current_gemini_web`).
@@ -66,10 +60,10 @@ What `import-draft` does under the hood:
 
 Once `submit` succeeds, export directly from the terminal using the returned `report_metadata.json` path:
 
-```sh
-python <runtime>/loki.py --config <workspace>/loki.json export --report <report-metadata.json> --format comment
-python <runtime>/loki.py --config <workspace>/loki.json export --report <report-metadata.json> --format markers-csv --output <workspace>/markers.csv
-python <runtime>/loki.py --config <workspace>/loki.json export --report <report-metadata.json> --format fcpxml --output <workspace>/timeline.fcpxml
+```text
+<workspace-python> <runtime>/loki.py --config <workspace>/loki.json export --report <report-metadata.json> --format comment
+<workspace-python> <runtime>/loki.py --config <workspace>/loki.json export --report <report-metadata.json> --format markers-csv --output <workspace>/markers.csv
+<workspace-python> <runtime>/loki.py --config <workspace>/loki.json export --report <report-metadata.json> --format fcpxml --output <workspace>/timeline.fcpxml
 ```
 
 (`--format comment` outputs the `ttaempad`-compatible comment layout by default; `exporters.export_report(..., style="viewer")` is also available in Python for viewer-only copy.)
